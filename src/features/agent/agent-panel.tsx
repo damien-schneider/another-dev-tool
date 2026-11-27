@@ -25,8 +25,10 @@ import { Text } from "@ctrl-ui/react/ui/typography";
 import { X } from "lucide-react";
 import { useRef, useState } from "react";
 
+import type { AgentProposal as AgentProposalData } from "@/lib/agent-ipc-types";
 import type { FileRow } from "@/lib/ipc-types";
 import type { TextSelection } from "@/lib/text-selection";
+import { DiffView } from "@/shared/components/diff-view";
 import { IconButton } from "@/shared/components/icon-button";
 
 import { AgentComposer } from "./agent-composer";
@@ -141,13 +143,13 @@ function AgentConversation({
   const prepared =
     agent.preparing.state === "ready" ? agent.preparing.prepared : null;
 
-  const proposed =
-    session.proposals.find(
-      (proposal) =>
-        proposal.fileId === file.id && proposal.after !== documentText
-    )?.after ?? null;
+  const ofOpenFile = (proposal: AgentProposalData) =>
+    proposal.kind === "edit" && proposal.fileId === file.id;
+  const proposed = session.proposals.find(
+    (proposal) => ofOpenFile(proposal) && proposal.after !== documentText
+  );
   const elsewhere = session.proposals.filter(
-    (proposal) => proposal.fileId !== file.id
+    (proposal) => !ofOpenFile(proposal)
   );
   const lastAsked = session.messages.findLast(
     (message) => message.role === "you"
@@ -156,7 +158,7 @@ function AgentConversation({
   const untouched =
     !(hasTranscript || session.running) &&
     session.error === null &&
-    proposed === null &&
+    proposed === undefined &&
     elsewhere.length === 0;
 
   const ask = async (request: AgentRequest) => {
@@ -241,29 +243,35 @@ function AgentConversation({
             signIn={agent.signIn}
           />
         ) : null}
-        {proposed === null ? null : (
+        {proposed === undefined ? null : (
           <AgentProposal
-            after={proposed}
             applyLabel="Apply to editor"
-            before={documentText}
-            name={suggestionName(file.path)}
+            label={`Suggested edit to ${suggestionName(file.path)}`}
             note="Applying updates the editor. The file changes on save."
             onApply={() => {
-              onApply(proposed);
-              session.dismissProposal(file.id);
+              onApply(proposed.after);
+              session.dismissProposal(proposed);
               setApplied({
                 before: documentText,
-                after: proposed,
+                after: proposed.after,
                 undone: false,
               });
             }}
-            onDismiss={() => session.dismissProposal(file.id)}
-          />
+            onDismiss={() => session.dismissProposal(proposed)}
+          >
+            <DiffView
+              after={proposed.after}
+              before={documentText}
+              maxHeight="16rem"
+              name={suggestionName(file.path)}
+            />
+          </AgentProposal>
         )}
         {elsewhere.map((proposal) => (
           <FileSuggestion
-            key={proposal.fileId}
-            onDone={() => session.dismissProposal(proposal.fileId)}
+            key={`${proposal.kind}:${proposal.path}`}
+            onDismiss={() => session.dismissProposal(proposal)}
+            onSaved={() => session.proposalSaved(proposal)}
             proposal={proposal}
           />
         ))}

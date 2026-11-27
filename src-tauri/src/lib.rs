@@ -95,6 +95,7 @@ pub fn run() {
             commands::files::list_files,
             commands::files::read_file,
             commands::files::write_file,
+            commands::suggestion::save_suggestion,
             commands::files::trash_file,
             commands::files::list_duplicates,
             commands::files::list_file_links,

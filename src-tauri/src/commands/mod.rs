@@ -11,5 +11,8 @@ pub mod patterns;
 pub mod prompts;
 pub mod roots;
 pub mod scan;
+pub mod suggestion;
+#[cfg(test)]
+mod suggestion_tests;
 pub mod sync;
 pub mod watcher;

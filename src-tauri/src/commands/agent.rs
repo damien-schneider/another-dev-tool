@@ -1,16 +1,19 @@
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager as _, State};
 
 use crate::acp::{self, Control, Listing, Prepared, SignIn, Turn};
 use crate::agent::{self, AgentStatus, Prompt};
-use crate::ask::{self, Editable, Pinned, Session};
+use crate::ask::{self, Editable, Pinned, Proposal, Session};
 use crate::commands::agent_history::{self, StoredMessage};
 use crate::commands::agent_relay::{report, Relay, RunEnd};
-use crate::db::agent_repo::{self, PinnedSummary};
 use crate::commands::files::resolve;
+use crate::db::agent_repo::{self, PinnedSummary};
 use crate::db::files_repo::{self, FileRow};
-use crate::fsops;
+use crate::db::roots_repo;
 use crate::error::{AppError, AppResult};
+use crate::fsops;
 use crate::state::AppState;
 
 #[derive(Debug, Clone, Serialize)]
@@ -78,6 +81,7 @@ pub fn agent_conversation(
 }
 
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn agent_send(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -86,6 +90,7 @@ pub fn agent_send(
     content: Option<String>,
     prompt: Prompt,
     agent: AgentChoice,
+    pending: Vec<Proposal>,
 ) -> AppResult<AgentStarted> {
     let row = state
         .db
@@ -114,14 +119,22 @@ pub fn agent_send(
     };
     let session = Session::open(ask::scratch_dir(&state.agent_dir, &conversation))?;
     let editable = editable(&state, &row, content, &prompt.references)?;
+    let library: Vec<PathBuf> = state
+        .db
+        .with_conn(roots_repo::list_enabled)?
+        .into_iter()
+        .map(|root| root.path.into())
+        .collect();
     let request = (prompt.text.clone(), prompt.images.clone());
     let picks = agent
         .config
         .into_iter()
         .map(|pick| (pick.id, pick.value))
         .collect();
-    let turn = ask::turn(pinned, &session, &editable, prompt, picks);
-    let control = state.agent.claim(&session, editable)?;
+    let turn = ask::turn(
+        pinned, &session, &editable, prompt, picks, &library, &pending,
+    );
+    let control = state.agent.claim(&session, editable, library, pending)?;
     let run_id = agent::next_run_id();
 
     if let Err(error) = agent_history::remember_request(

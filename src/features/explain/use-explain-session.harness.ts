@@ -73,7 +73,12 @@ export const emitDelta = (text: string, runId = RUN_ID) =>
 export const emitDone = (runId = RUN_ID) =>
   fire(mocks.handlers.done)({ runId, proposals: [], cancelled: false });
 export const emitError = (message: string, runId = RUN_ID) =>
-  fire(mocks.handlers.error)({ runId, message, signIn: false });
+  fire(mocks.handlers.error)({
+    runId,
+    message,
+    signIn: false,
+    proposals: [],
+  });
 
 export const said = (
   id: number,

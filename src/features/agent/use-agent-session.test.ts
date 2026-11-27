@@ -6,6 +6,7 @@ import { useAgentSession } from "./use-agent-session";
 import {
   emitDelta,
   emitDone,
+  emitError,
   emitPart,
   kinds,
   mocks,
@@ -77,6 +78,7 @@ describe("useAgentSession", () => {
       references: [],
       selection: null,
       agent: { id: "claude-acp", config: [] },
+      pending: [],
     });
     expect(view.result.current.messages).toEqual([
       expect.objectContaining({
@@ -185,8 +187,92 @@ describe("useAgentSession", () => {
     expect(view.result.current.proposals.map((p) => p.fileId)).toEqual([1, 5]);
     view.rerender({ file: 2 });
     expect(view.result.current.proposals).toHaveLength(2);
-    act(() => view.result.current.dismissProposal(5));
+    act(() =>
+      view.result.current.dismissProposal(proposed(5, "# Skill after"))
+    );
     expect(view.result.current.proposals.map((p) => p.fileId)).toEqual([1]);
+  });
+
+  it("hands unsaved suggestions back with the next request, and gets them back even if that run fails", async () => {
+    const view = open();
+    const kept = proposed(1, "# After");
+    const dropped = proposed(5, "# Skill after");
+    const unsaved = [kept, dropped];
+    await ask(view);
+    act(() => emitDone({ runId: 7, proposals: unsaved, cancelled: false }));
+    await waitFor(() => expect(view.result.current.running).toBe(false));
+    act(() => view.result.current.dismissProposal(dropped));
+
+    await ask(view, "and the intro");
+
+    expect(mocks.agentSend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pending: [kept] })
+    );
+    expect(view.result.current.proposals).toEqual([]);
+    act(() =>
+      emitError({
+        runId: 7,
+        message: "Claude stopped",
+        signIn: false,
+        proposals: [kept],
+      })
+    );
+    await waitFor(() => expect(view.result.current.running).toBe(false));
+    expect(view.result.current.error).toBe("Claude stopped");
+    expect(view.result.current.proposals).toEqual([kept]);
+  });
+
+  it("keeps the suggestions on screen when a request is refused before it starts", async () => {
+    const view = open();
+    await ask(view);
+    act(() =>
+      emitDone({
+        runId: 7,
+        proposals: [proposed(1, "# After")],
+        cancelled: false,
+      })
+    );
+    await waitFor(() => expect(view.result.current.running).toBe(false));
+    mocks.agentSend.mockRejectedValueOnce(new Error("busy"));
+
+    await ask(view, "and the intro");
+
+    expect(view.result.current.error).toBe("busy");
+    expect(view.result.current.proposals).toEqual([proposed(1, "# After")]);
+  });
+
+  it("tells a move apart from an edit of the same file, and once the move is saved points what is left at the new place", async () => {
+    const view = open();
+    const renamed = {
+      ...proposed(3, ""),
+      kind: "move" as const,
+      path: "/library/skills/a",
+      to: "/library/skills/b",
+      hash: null,
+    };
+    const inside = {
+      ...proposed(4, "# A, sharper"),
+      path: "/library/skills/a/SKILL.md",
+    };
+    const beside = { ...proposed(5, "# Other"), path: "/library/skills/ab.md" };
+    const sameFolder = { ...renamed, kind: "edit" as const, after: "x" };
+    await ask(view);
+    act(() =>
+      emitDone({
+        runId: 7,
+        proposals: [renamed, sameFolder, inside, beside],
+        cancelled: false,
+      })
+    );
+    await waitFor(() => expect(view.result.current.running).toBe(false));
+
+    act(() => view.result.current.dismissProposal(sameFolder));
+    act(() => view.result.current.proposalSaved(renamed));
+
+    expect(view.result.current.proposals).toEqual([
+      { ...inside, fileId: null, path: "/library/skills/b/SKILL.md" },
+      beside,
+    ]);
   });
 
   it("ignores a run it does not own, so a stale reply cannot land", async () => {

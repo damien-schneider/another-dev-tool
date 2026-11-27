@@ -4,6 +4,7 @@ import type {
   AgentListing,
   AgentPrepared,
   AgentPromptImage,
+  AgentProposal,
   AgentRun,
   AgentRunSettings,
   AgentSignIn,
@@ -155,6 +156,9 @@ export const writeFile = (
   expectedHash: string
 ) => call<WriteResult>("write_file", { fileId, content, expectedHash });
 
+export const saveSuggestion = (proposal: AgentProposal) =>
+  call<null>("save_suggestion", { proposal });
+
 export const trashFile = (fileId: number) =>
   call<TrashResult>("trash_file", { fileId });
 
@@ -200,6 +204,7 @@ export const agentSend = (request: {
   references: string[];
   selection: TextSelection | null;
   agent: AgentRun;
+  pending: AgentProposal[];
 }) =>
   call<AgentStarted>("agent_send", {
     fileId: request.fileId,
@@ -220,6 +225,7 @@ export const agentSend = (request: {
       selection: request.selection,
     },
     agent: request.agent,
+    pending: request.pending,
   });
 
 export const agentConversations = () =>

@@ -49,8 +49,19 @@ export const FILE: FileRow = {
 
 export const suggested = (
   after: string,
-  { fileId = FILE.id, path = FILE.path } = {}
-): AgentProposal => ({ fileId, path, before: DOCUMENT, after, hash: "h" });
+  {
+    fileId = FILE.id,
+    path = FILE.path,
+  }: { fileId?: number | null; path?: string } = {}
+): AgentProposal => ({
+  kind: "edit",
+  fileId,
+  path,
+  to: null,
+  before: DOCUMENT,
+  after,
+  hash: "h",
+});
 
 export const PREPARED: AgentPrepared = {
   images: true,
@@ -150,6 +161,7 @@ export function renderPanel(
     send: vi.fn().mockResolvedValue(undefined),
     cancel: vi.fn().mockResolvedValue(undefined),
     dismissProposal: vi.fn(),
+    proposalSaved: vi.fn(),
     draft: "",
     setDraft: vi.fn(),
     prefill: vi.fn(),

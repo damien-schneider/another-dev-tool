@@ -14,7 +14,7 @@ use std::path::Path;
 use serde_json::{json, Value};
 
 pub use catalog::{Catalog, Launch, Listing};
-pub use lockdown::{real_paths, setup, Scope};
+pub use lockdown::{real, real_paths, setup, Scope};
 pub use prepare::{prepare, sign_in, Prepared, SignIn};
 use protocol::Initialized;
 use rpc::{Agent, Client, Failure, RpcError};

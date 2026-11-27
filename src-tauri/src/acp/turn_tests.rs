@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 use super::catalog::Launch;
 use super::lockdown::Scope;
+use super::translate::BLOCKED;
 use super::turn::{run, Control, Ended, Turn};
 use crate::agent::{Requested, StreamEvent};
 
@@ -296,8 +297,15 @@ fn without_system_prompt_support_the_instructions_lead_a_new_conversation() {
 }
 
 #[test]
-fn a_permission_the_scope_does_not_cover_is_refused() {
+fn a_permission_the_scope_does_not_cover_is_refused_and_shown_as_blocked() {
     let dir = tempfile::tempdir().unwrap();
+    let tool = |update: Value| {
+        json!({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": { "sessionId": "s1", "update": update },
+        })
+    };
     let asked = json!({
         "jsonrpc": "2.0",
         "id": "perm",
@@ -311,6 +319,16 @@ fn a_permission_the_scope_does_not_cover_is_refused() {
             ],
         },
     });
+    let notes = vec![
+        tool(
+            json!({ "sessionUpdate": "tool_call", "toolCallId": "t1", "kind": "execute", "title": "ls /" }),
+        ),
+        asked,
+        tool(json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "failed",
+            "content": [{ "type": "content", "content": { "type": "text", "text": "User refused permission to run tool" } }],
+        })),
+    ];
     let turn = turn(
         dir.path(),
         &[
@@ -320,17 +338,24 @@ fn a_permission_the_scope_does_not_cover_is_refused() {
                 vec![],
                 json!({ "result": { "sessionId": "s1" } }),
             ),
-            reply("session/prompt", vec![asked], end_turn()),
+            reply("session/prompt", notes, end_turn()),
         ],
     );
 
-    drive(turn);
+    let (_, events) = drive(turn);
 
     let answer = sent(dir.path())
         .into_iter()
         .find(|message| message["id"] == "perm")
         .unwrap();
     assert_eq!(answer["result"]["outcome"]["optionId"], "no");
+    let shown = events.iter().find_map(|event| match event {
+        StreamEvent::ToolResult {
+            output, is_error, ..
+        } => Some((output.as_str(), *is_error)),
+        _ => None,
+    });
+    assert_eq!(shown, Some((BLOCKED, true)));
 }
 
 #[test]

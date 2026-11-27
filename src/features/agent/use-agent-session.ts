@@ -24,6 +24,7 @@ import {
   type AgentChoice,
   useAgentChoice,
 } from "./agent-picker/use-agent-choice";
+import { useAgentProposals } from "./agent-proposals";
 import type { AgentReference } from "./agent-references";
 import { keyOf, same, shown, type Tagged, type View } from "./agent-view";
 import { type AgentDrafts, useAgentDrafts } from "./use-agent-drafts";
@@ -52,7 +53,8 @@ export interface UseAgentSession extends AgentDrafts {
   includeFile: (included: boolean) => void;
   send: (request: AgentRequest, document: string) => Promise<void>;
   cancel: () => Promise<void>;
-  dismissProposal: (fileId: number) => void;
+  dismissProposal: (proposal: AgentProposal) => void;
+  proposalSaved: (proposal: AgentProposal) => void;
 }
 
 const BUSY_ELSEWHERE =
@@ -80,9 +82,8 @@ export function useAgentSession(fileId: number | null): UseAgentSession {
   >({});
   const [live, setLive] = useState<Live | null>(null);
   const [error, setError] = useState<Tagged<Failure> | null>(null);
-  const [proposals, setProposals] = useState<Tagged<AgentProposal[]> | null>(
-    null
-  );
+  const { proposals, setProposals, dismissProposal, proposalSaved } =
+    useAgentProposals();
   const [references, setReferences] = useState<AgentReference[]>([]);
   const [includesFile, includeFile] = useState(true);
   const [aboutFile, setAboutFile] = useState(fileId);
@@ -195,10 +196,11 @@ export function useAgentSession(fileId: number | null): UseAgentSession {
           list().catch(() => undefined);
         }
       }),
-      onAgentError(({ runId, message, signIn }) => {
+      onAgentError(({ runId, message, signIn, proposals: next }) => {
         const run = settle(runId);
         if (run) {
           setError({ view: run.view, value: { message, signIn } });
+          setProposals({ view: run.view, value: next });
         }
       }),
     ]);
@@ -232,7 +234,6 @@ export function useAgentSession(fileId: number | null): UseAgentSession {
         images,
       };
       setError(null);
-      setProposals(null);
       setTranscripts((current) => ({
         ...current,
         [keyOf(sent)]: [...(current[keyOf(sent)] ?? []), asked],
@@ -253,7 +254,9 @@ export function useAgentSession(fileId: number | null): UseAgentSession {
           references: references.map((reference) => reference.path),
           selection,
           agent: { id: choice.agentId, config: choice.config },
+          pending: shown(proposals, sent) ?? [],
         });
+        setProposals(null);
         const settled = { conversationId: started.conversationId };
         runRef.current = { runId: started.runId, view: settled };
         setLive(
@@ -281,6 +284,7 @@ export function useAgentSession(fileId: number | null): UseAgentSession {
       inFlight,
       list,
       live,
+      proposals,
       references,
       view,
     ]
@@ -315,18 +319,6 @@ export function useAgentSession(fileId: number | null): UseAgentSession {
 
   const cancel = useCallback(async () => {
     await agentCancel();
-  }, []);
-
-  const dismissProposal = useCallback((dismissed: number) => {
-    setProposals(
-      (current) =>
-        current && {
-          ...current,
-          value: current.value.filter(
-            (proposal) => proposal.fileId !== dismissed
-          ),
-        }
-    );
   }, []);
 
   const addReference = useCallback((reference: AgentReference) => {
@@ -384,6 +376,7 @@ export function useAgentSession(fileId: number | null): UseAgentSession {
     send,
     cancel,
     dismissProposal,
+    proposalSaved,
     ...drafts,
   };
 }

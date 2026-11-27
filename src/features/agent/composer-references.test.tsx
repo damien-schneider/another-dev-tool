@@ -122,6 +122,7 @@ function Panel({
           send,
           cancel: vi.fn().mockResolvedValue(undefined),
           dismissProposal: vi.fn(),
+          proposalSaved: vi.fn(),
           draft,
           setDraft,
           prefill: vi.fn(),

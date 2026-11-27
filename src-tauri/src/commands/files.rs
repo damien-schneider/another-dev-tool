@@ -5,7 +5,8 @@ use tauri::{AppHandle, State};
 
 use crate::db::files_repo::{self, DuplicateGroup, FileFilter, FileRow};
 use crate::db::links_repo::{self, FileLinks};
-use crate::db::roots_repo;
+use crate::db::roots_repo::{self, Root};
+use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::events;
 use crate::fsops::{self, FolderEntry};
@@ -110,15 +111,23 @@ pub fn write_file(
     }
 
     fsops::atomic_write(&path, &content)?;
-    let stat = fsops::stat(&path)?;
-    let hash = hash_bytes(content.as_bytes());
-
-    state.db.with_tx(|tx| {
-        files_repo::touch_after_write(tx, row.id, stat.size, stat.mtime_ns, &hash)?;
-        store_content(tx, row.id, &hash, &refs::read_content(row.kind, &content))
-    })?;
+    let written = record_write(&state.db, &row, &path, &content)?;
     events::emit_index_updated(&app, vec![row.id]);
+    Ok(written)
+}
 
+pub(crate) fn record_write(
+    db: &Db,
+    row: &FileRow,
+    path: &Path,
+    content: &str,
+) -> AppResult<WriteResult> {
+    let stat = fsops::stat(path)?;
+    let hash = hash_bytes(content.as_bytes());
+    db.with_tx(|tx| {
+        files_repo::touch_after_write(tx, row.id, stat.size, stat.mtime_ns, &hash)?;
+        store_content(tx, row.id, &hash, &refs::read_content(row.kind, content))
+    })?;
     Ok(WriteResult {
         file_id: row.id,
         hash,

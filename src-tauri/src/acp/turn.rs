@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use super::lockdown::Scope;
+use super::lockdown::{answer, Scope};
 use super::protocol::{
     categorized, ConfigOption, Initialized, PermissionRequest, PromptResponse, SessionNotification,
     SessionSetup, EFFORT, MODEL,
@@ -129,7 +129,13 @@ impl Client for Live<'_> {
             return Err(RpcError::method_not_found(method));
         }
         serde_json::from_value::<PermissionRequest>(params)
-            .map(|request| self.scope.answer(&request))
+            .map(|request| {
+                let allowed = self.scope.allows(&request.tool_call);
+                if !allowed {
+                    self.translator.block(&request.tool_call.tool_call_id);
+                }
+                answer(&request, allowed)
+            })
             .map_err(|error| RpcError {
                 code: INVALID_PARAMS,
                 message: error.to_string(),

@@ -1,81 +1,26 @@
+mod draft;
+#[cfg(test)]
+mod draft_tests;
 #[cfg(test)]
 mod live_tests;
+mod request;
 mod staging;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde_json::json;
-
-use crate::acp::{self, Control, Launch, Scope, Turn};
-use crate::agent::{prompt_blocks, Prompt};
+use crate::acp::{Control, Launch};
 use crate::error::{AppError, AppResult};
 
-pub use staging::{Editable, Proposal, Session};
+pub use request::turn;
 use staging::Staged;
-
-const INSTRUCTIONS: &str = "You work in an isolated scratch directory that holds copies of the \
-user's files. Each request lists the copies you may edit, if any: change those in place and \
-nothing else. Never create, rename or delete a file. The user reviews every change as a diff \
-before it reaches the real file. Answer in one or two sentences — the user reads the diff, not \
-your prose.";
+pub use staging::{Change, Editable, Proposal, Session};
 
 /// The agent a conversation is pinned to, and the session it holds there.
 pub struct Pinned {
     pub agent: String,
     pub launch: Launch,
     pub resume: Option<String>,
-}
-
-/// One request, confined to the scratch folder: the agent may change the
-/// staged copies and read the references, nothing else.
-pub fn turn(
-    pinned: Pinned,
-    session: &Session,
-    editable: &[Editable],
-    mut prompt: Prompt,
-    picks: Vec<(String, String)>,
-) -> Turn {
-    let references = acp::real_paths(std::mem::take(&mut prompt.references));
-    let setup = acp::setup(&pinned.agent, !editable.is_empty(), &references);
-    let copies: Vec<PathBuf> = editable.iter().map(|file| session.copy_of(file)).collect();
-    let mut config = picks;
-    config.extend(setup.mode_pick());
-    let mut blocks = prompt_blocks(&Prompt {
-        references: references.clone(),
-        ..prompt
-    });
-    blocks.insert(0, json!({ "type": "text", "text": editable_block(session, editable) }));
-    Turn {
-        launch: pinned.launch,
-        dir: session.dir().to_path_buf(),
-        resume: pinned.resume,
-        instructions: INSTRUCTIONS.to_string(),
-        scope: Scope::new(session.dir(), &copies, &references),
-        prompt: blocks,
-        config,
-        meta: setup.meta,
-    }
-}
-
-fn editable_block(session: &Session, editable: &[Editable]) -> String {
-    if editable.is_empty() {
-        return "No file is editable for this request: answer from the conversation and any \
-read-only references."
-            .to_string();
-    }
-    let listed: Vec<String> = editable
-        .iter()
-        .map(|file| {
-            let open = if file.open { " (open in the editor)" } else { "" };
-            format!(
-                "- {} — copy of {}{open}",
-                session.copy_of(file).display(),
-                file.path.display()
-            )
-        })
-        .collect();
-    format!("Copies you may edit for this request:\n{}", listed.join("\n"))
 }
 
 pub struct Outcome {
@@ -86,6 +31,9 @@ pub struct Outcome {
 struct Running {
     control: Control,
     staged: Vec<Staged>,
+    session: Session,
+    library: Vec<PathBuf>,
+    pending: Vec<Proposal>,
 }
 
 /// One run at a time, whatever conversation or agent it belongs to.
@@ -95,8 +43,15 @@ pub struct AgentRuntime {
 }
 
 impl AgentRuntime {
-    /// Takes the run slot and lays out the copies the agent may change.
-    pub fn claim(&self, session: &Session, editable: Vec<Editable>) -> AppResult<Control> {
+    /// Takes the run slot and lays out the draft: the copies the agent may
+    /// change, and what it suggested before that the user has not settled.
+    pub fn claim(
+        &self,
+        session: &Session,
+        editable: Vec<Editable>,
+        library: Vec<PathBuf>,
+        pending: Vec<Proposal>,
+    ) -> AppResult<Control> {
         let mut current = self
             .current
             .lock()
@@ -104,17 +59,20 @@ impl AgentRuntime {
         if current.is_some() {
             return Err(AppError::AgentBusy);
         }
-        let staged = session.stage(editable)?;
+        let staged = session.stage(editable, &pending)?;
         let control = Control::default();
         *current = Some(Running {
             control: control.clone(),
             staged,
+            session: session.clone(),
+            library,
+            pending,
         });
         Ok(control)
     }
 
-    /// Reads back every copy even when the run failed midway: a partial edit
-    /// is still a diff the user can accept or throw away.
+    /// Reads back the whole draft even when the run failed midway: a partial
+    /// edit is still a change the user can save or throw away.
     pub fn finish(&self) -> Outcome {
         let running = self
             .current
@@ -126,7 +84,14 @@ impl AgentRuntime {
                 .as_ref()
                 .is_some_and(|running| running.control.cancelled()),
             proposals: running
-                .map(|running| running.staged.into_iter().filter_map(Staged::proposal).collect())
+                .map(|running| {
+                    draft::review(
+                        &running.session,
+                        running.staged,
+                        &running.library,
+                        &running.pending,
+                    )
+                })
                 .unwrap_or_default(),
         }
     }
@@ -172,9 +137,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let session = Session::open(root.path().join("c")).unwrap();
         let runtime = AgentRuntime::default();
-        runtime.claim(&session, vec![doc("body")]).unwrap();
+        runtime
+            .claim(&session, vec![doc("body")], vec![], vec![])
+            .unwrap();
 
-        let refused = runtime.claim(&session, vec![doc("body")]);
+        let refused = runtime.claim(&session, vec![doc("body")], vec![], vec![]);
 
         assert_eq!(refused.err().map(|error| error.code()), Some("agent_busy"));
     }
@@ -189,7 +156,12 @@ mod tests {
         let untouched = editable(8, "/lib/AGENTS.md", "# Agents", false);
         let copy = session.copy_of(&other);
         runtime
-            .claim(&session, vec![open.clone(), other, untouched])
+            .claim(
+                &session,
+                vec![open.clone(), other, untouched],
+                vec![],
+                vec![],
+            )
             .unwrap();
         fs::write(session.copy_of(&open), "# After").unwrap();
         fs::write(copy, "# Skill, sharper").unwrap();
@@ -201,10 +173,13 @@ mod tests {
             .iter()
             .map(|proposal| (proposal.file_id, proposal.after.as_str()))
             .collect();
-        assert_eq!(changed, [(1, "# After"), (7, "# Skill, sharper")]);
+        assert_eq!(
+            changed,
+            [(Some(1), "# After"), (Some(7), "# Skill, sharper")]
+        );
         assert_eq!(outcome.proposals[1].before, "# Skill");
         assert!(!outcome.cancelled);
-        assert!(runtime.claim(&session, vec![]).is_ok());
+        assert!(runtime.claim(&session, vec![], vec![], vec![]).is_ok());
     }
 
     #[test]
@@ -213,11 +188,13 @@ mod tests {
         let session = Session::open(root.path().join("c")).unwrap();
         let runtime = AgentRuntime::default();
         let open = doc("# Before");
-        runtime.claim(&session, vec![open.clone()]).unwrap();
+        runtime
+            .claim(&session, vec![open.clone()], vec![], vec![])
+            .unwrap();
         fs::write(session.copy_of(&open), "# After").unwrap();
         runtime.finish();
 
-        runtime.claim(&session, vec![]).unwrap();
+        runtime.claim(&session, vec![], vec![], vec![]).unwrap();
         let outcome = runtime.finish();
 
         assert!(outcome.proposals.is_empty());
@@ -229,30 +206,12 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let session = Session::open(root.path().join("c")).unwrap();
         let runtime = AgentRuntime::default();
-        runtime.claim(&session, vec![doc("body")]).unwrap();
+        runtime
+            .claim(&session, vec![doc("body")], vec![], vec![])
+            .unwrap();
 
         runtime.cancel();
 
         assert!(runtime.finish().cancelled);
-    }
-
-    #[test]
-    fn the_request_names_each_copy_and_the_file_it_stands_for() {
-        let root = tempfile::tempdir().unwrap();
-        let session = Session::open(root.path().join("c")).unwrap();
-        let open = doc("# Doc");
-        let other = editable(7, "/lib/skills/code-quality/SKILL.md", "# Skill", false);
-
-        let block = editable_block(&session, &[open.clone(), other.clone()]);
-
-        assert!(block.contains(&format!(
-            "{} — copy of /Users/someone/.claude/CLAUDE.md (open in the editor)",
-            session.copy_of(&open).display()
-        )));
-        assert!(block.ends_with(&format!(
-            "{} — copy of /lib/skills/code-quality/SKILL.md",
-            session.copy_of(&other).display()
-        )));
-        assert!(editable_block(&session, &[]).starts_with("No file is editable"));
     }
 }

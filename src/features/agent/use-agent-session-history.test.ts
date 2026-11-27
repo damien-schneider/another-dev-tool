@@ -212,7 +212,12 @@ describe("useAgentSession conversations", () => {
     await ask(view);
 
     act(() =>
-      emitError({ runId: 7, message: "Sign in to Codex", signIn: true })
+      emitError({
+        runId: 7,
+        message: "Sign in to Codex",
+        signIn: true,
+        proposals: [],
+      })
     );
 
     expect(view.result.current.signedOut).toBe(true);

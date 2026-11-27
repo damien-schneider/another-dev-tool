@@ -97,6 +97,7 @@ pub struct AgentError {
     pub run_id: u64,
     pub message: String,
     pub sign_in: bool,
+    pub proposals: Vec<Proposal>,
 }
 
 #[derive(Debug, Clone, Serialize)]

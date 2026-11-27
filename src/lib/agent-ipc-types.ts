@@ -160,13 +160,21 @@ export interface AgentPartEvent {
   part: AgentPart;
 }
 
+/** Mirrors ask::staging::Change */
+export type AgentChange = "edit" | "create" | "move" | "delete";
+
 /** Mirrors ask::staging::Proposal */
 export interface AgentProposal {
-  fileId: number;
+  kind: AgentChange;
+  /** Null for a library file the index does not list, like a skill's reference. */
+  fileId: number | null;
   path: string;
+  /** Where a move lands. */
+  to: string | null;
   before: string;
   after: string;
-  hash: string;
+  /** What the real file must still hash to; null for a new file or a folder. */
+  hash: string | null;
 }
 
 /** Mirrors events::AgentDone */
@@ -181,4 +189,5 @@ export interface AgentErrorEvent {
   runId: number;
   message: string;
   signIn: boolean;
+  proposals: AgentProposal[];
 }

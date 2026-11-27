@@ -5,6 +5,10 @@ use serde_json::Value;
 use super::protocol::{Content, SessionUpdate, ToolCall, ToolContent};
 use crate::agent::{PartKind, StreamEvent};
 
+pub const BLOCKED: &str =
+    "Blocked: the agent reads only your library folders (Settings → Folders) \
+and changes only the copies you review.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Open {
     Text,
@@ -16,9 +20,15 @@ enum Open {
 pub struct Translator {
     open: Option<Open>,
     tools: HashSet<String>,
+    blocked: HashSet<String>,
 }
 
 impl Translator {
+    /// The agent words a refusal as the user's; this one came from the chat's scope.
+    pub fn block(&mut self, tool_call_id: &str) {
+        self.blocked.insert(tool_call_id.to_string());
+    }
+
     pub fn update(&mut self, update: SessionUpdate) -> Vec<StreamEvent> {
         let mut events = Vec::new();
         match update {
@@ -95,10 +105,15 @@ impl Translator {
             Some("failed") => true,
             _ => return,
         };
+        let output = if is_error && self.blocked.contains(&id) {
+            BLOCKED.to_string()
+        } else {
+            output(&call)
+        };
         events.push(StreamEvent::ToolResult {
             id,
             is_error,
-            output: output(&call),
+            output,
         });
     }
 }
