@@ -16,6 +16,7 @@ import { IconButton } from "@/shared/components/icon-button";
 import { EntryItem, ICON_CLASS } from "./entry-item";
 import {
   type LibraryCollection,
+  type LibraryEntry,
   type LibraryScope,
   unchangedBranchId,
   worktreesBranchId,
@@ -26,6 +27,7 @@ import {
   ReferenceButton,
   useReferenceDrag,
 } from "./reference-action";
+import { SkillFiles, useHoldsMore } from "./skill-files";
 
 const SCOPE_ICONS = {
   personal: UserRound,
@@ -43,6 +45,28 @@ function Count({ value }: { value: number }) {
   );
 }
 
+function GroupedEntryItem({
+  entry,
+  context,
+}: {
+  entry: LibraryEntry;
+  context?: string;
+}) {
+  const holdsMore = useHoldsMore(entry.file.id);
+  if (!holdsMore) {
+    return <EntryItem context={context} entry={entry} />;
+  }
+  return (
+    <EntryItem context={context} entry={entry}>
+      <SkillFiles
+        owner={entry.id}
+        path={entry.path.slice(0, entry.path.lastIndexOf("/"))}
+        skillFile={entry.path}
+      />
+    </EntryItem>
+  );
+}
+
 function CollectionItems({ collection }: { collection: LibraryCollection }) {
   const reference = folderReference(collection.path, collection.relativePath);
   const drag = useReferenceDrag(reference);
@@ -52,11 +76,11 @@ function CollectionItems({ collection }: { collection: LibraryCollection }) {
   }
   if (collection.relativePath === "") {
     return collection.entries.map((entry) => (
-      <EntryItem entry={entry} key={entry.id} />
+      <GroupedEntryItem entry={entry} key={entry.id} />
     ));
   }
   if (collection.entryCount === 1) {
-    return <EntryItem context={collection.relativePath} entry={first} />;
+    return <GroupedEntryItem context={collection.relativePath} entry={first} />;
   }
   return (
     <TreeItem label={collection.relativePath} value={collection.id}>
@@ -70,7 +94,7 @@ function CollectionItems({ collection }: { collection: LibraryCollection }) {
       </TreeItemTrigger>
       <TreeItemContent>
         {collection.entries.map((entry) => (
-          <EntryItem entry={entry} key={entry.id} />
+          <GroupedEntryItem entry={entry} key={entry.id} />
         ))}
         {collection.children.map((child) => (
           <CollectionItems collection={child} key={child.id} />

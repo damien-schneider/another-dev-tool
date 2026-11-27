@@ -241,6 +241,7 @@ mod tests {
         write(&fx.base.join("repo/skills/kept/SKILL.md"), "# kept");
         fx.scan();
         let id = fx.id_of(".agents/skills/a/SKILL.md");
+        let reference = fx.id_of(".agents/skills/a/references/notes.md");
 
         let trashed = fx.trash(id).unwrap();
 
@@ -249,7 +250,11 @@ mod tests {
             trashed.result.removed_links,
             [text(&home_link), text(&claude_link)]
         );
-        assert_eq!(trashed.file_ids, [id]);
+        let mut retired = trashed.file_ids.clone();
+        retired.sort_unstable();
+        let mut expected = [id, reference];
+        expected.sort_unstable();
+        assert_eq!(retired, expected);
         assert!(!skill.exists());
         assert!(fx.bin.join("a/references/notes.md").is_file());
         assert!(fs::symlink_metadata(&claude_link).is_err());

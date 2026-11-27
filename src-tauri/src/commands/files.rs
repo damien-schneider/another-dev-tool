@@ -168,3 +168,92 @@ pub fn list_folder(state: State<'_, AppState>, path: String) -> AppResult<Vec<Fo
     ensure_listable(folder, &roots)?;
     fsops::list_dir(folder)
 }
+
+/// Skills whose folder holds more than their SKILL.md: references, scripts, assets.
+#[tauri::command(async)]
+pub fn list_skills_holding_more(state: State<'_, AppState>) -> AppResult<Vec<i64>> {
+    let filter = FileFilter {
+        kinds: Some(vec![FileKind::Skill]),
+        ..FileFilter::default()
+    };
+    let (skills, roots) = state.db.with_conn(|conn| {
+        Ok((
+            files_repo::list(conn, &filter)?,
+            roots_repo::list_enabled(conn)?,
+        ))
+    })?;
+    Ok(holding_more(&skills, &roots))
+}
+
+fn holding_more(skills: &[FileRow], roots: &[Root]) -> Vec<i64> {
+    skills
+        .iter()
+        .filter(|skill| {
+            let Some(folder) = Path::new(&skill.path).parent() else {
+                return false;
+            };
+            // a SKILL.md sitting in a root has the whole root for a folder
+            !roots.iter().any(|root| Path::new(&root.path) == folder)
+                && fsops::list_dir(folder)
+                    .is_ok_and(|entries| entries.iter().any(|entry| entry.name != "SKILL.md"))
+        })
+        .map(|skill| skill.id)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    fn skill(id: i64, path: &Path) -> FileRow {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "---\nname: s\n---\n").unwrap();
+        FileRow {
+            id,
+            root_id: 1,
+            path: path.to_string_lossy().into_owned(),
+            rel_path: String::new(),
+            kind: FileKind::Skill,
+            name: None,
+            description: None,
+            project_dir: None,
+            repository_dir: None,
+            size: 0,
+            mtime_ns: 0,
+            hash: String::new(),
+            is_symlink: false,
+            symlink_target: None,
+            first_seen_at: 0,
+            last_seen_scan_id: None,
+            deleted_at: None,
+            aliases: Vec::new(),
+        }
+    }
+
+    fn root(path: &Path) -> Root {
+        Root {
+            id: 1,
+            path: path.to_string_lossy().into_owned(),
+            enabled: true,
+            added_at: 0,
+        }
+    }
+
+    #[test]
+    fn only_skills_whose_folder_holds_more_than_their_skill_file_are_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = dir.path().canonicalize().unwrap();
+        let bundled = skill(1, &library.join("skills/ux-rules/SKILL.md"));
+        fs::create_dir_all(library.join("skills/ux-rules/references")).unwrap();
+        let alone = skill(2, &library.join("skills/notion/SKILL.md"));
+        fs::write(library.join("skills/notion/.DS_Store"), "").unwrap();
+        let in_root = skill(3, &library.join("SKILL.md"));
+        fs::write(library.join("README.md"), "").unwrap();
+
+        let named = holding_more(&[bundled, alone, in_root], &[root(&library)]);
+
+        assert_eq!(named, [1]);
+    }
+}

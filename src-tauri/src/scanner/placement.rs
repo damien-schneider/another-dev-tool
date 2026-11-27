@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 use crate::db::aliases_repo::AliasRecord;
 use crate::db::roots_repo::Root;
 
-use super::targets::{classify, is_skipped_below, FileKind};
+use super::skill_files::kind_at;
+use super::targets::{is_skipped_below, FileKind};
 
 /// One path through which a real file is reached, and the root that path sits in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +34,7 @@ pub fn owning_root<'a>(roots: &'a [Root], path: &Path) -> Option<&'a Root> {
 /// directory. Anywhere else the row has to live at one of the paths leading to it.
 pub fn home_of<'a>(real: &Path, roots: &'a [Root]) -> Option<(&'a Root, FileKind)> {
     let root = owning_root(roots, real)?;
-    let kind = classify(real)?;
+    let kind = kind_at(Path::new(&root.path), real)?;
     (!is_skipped_below(Path::new(&root.path), real)).then_some((root, kind))
 }
 
@@ -49,7 +50,9 @@ pub fn place(real: &Path, reaches: &[Reach], roots: &[Root]) -> Option<Placement
             let first = reaches
                 .iter()
                 .min_by(|a, b| a.path.as_os_str().cmp(b.path.as_os_str()))?;
-            (first.path.clone(), first.root_id, classify(&first.path)?)
+            let root = roots.iter().find(|root| root.id == first.root_id)?;
+            let kind = kind_at(Path::new(&root.path), &first.path)?;
+            (first.path.clone(), first.root_id, kind)
         }
     };
 

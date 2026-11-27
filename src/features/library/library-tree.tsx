@@ -37,6 +37,7 @@ import {
 } from "./library-model";
 import { FavoriteStar, ScopeContents, ScopeItem } from "./library-rows";
 import { ReferenceContext } from "./reference-action";
+import { SkillFilesContext, useSkillsHoldingMore } from "./skill-files";
 
 export type LibraryTreeMode = "grouped" | "folders";
 
@@ -120,6 +121,7 @@ function LibraryTreeBody({
 }: Omit<LibraryTreeProps, "onReference">) {
   const projectsHeadingId = useId();
   const home = useHomeDirectory();
+  const skillsHoldingMore = useSkillsHoldingMore(mode === "grouped");
   const model = useMemo(
     () =>
       buildLibraryModel(
@@ -141,6 +143,13 @@ function LibraryTreeBody({
   const lookup = useMemo(
     () => (listsOtherFiles ? folderLookup(indexedFiles) : null),
     [listsOtherFiles, indexedFiles]
+  );
+  const skillFiles = useMemo(
+    () => ({
+      holdingMore: skillsHoldingMore,
+      lookup: mode === "grouped" ? folderLookup(indexedFiles) : null,
+    }),
+    [mode, indexedFiles, skillsHoldingMore]
   );
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
   const projectScope =
@@ -309,5 +318,9 @@ function LibraryTreeBody({
       </>
     );
   }
-  return <div ref={treeRef}>{content}</div>;
+  return (
+    <SkillFilesContext value={skillFiles}>
+      <div ref={treeRef}>{content}</div>
+    </SkillFilesContext>
+  );
 }

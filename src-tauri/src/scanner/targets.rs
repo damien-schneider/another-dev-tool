@@ -11,6 +11,8 @@ pub enum FileKind {
     GeminiMd,
     CursorRule,
     Skill,
+    /// Any text file in a skill's folder besides its SKILL.md: references, scripts, templates.
+    SkillFile,
     ClaudeAgent,
 }
 
@@ -22,6 +24,7 @@ impl FileKind {
             Self::GeminiMd => "gemini-md",
             Self::CursorRule => "cursor-rule",
             Self::Skill => "skill",
+            Self::SkillFile => "skill-file",
             Self::ClaudeAgent => "claude-agent",
         }
     }
@@ -33,6 +36,7 @@ impl FileKind {
             "gemini-md" => Some(Self::GeminiMd),
             "cursor-rule" => Some(Self::CursorRule),
             "skill" => Some(Self::Skill),
+            "skill-file" => Some(Self::SkillFile),
             "claude-agent" => Some(Self::ClaudeAgent),
             _ => None,
         }
@@ -310,8 +314,9 @@ mod tests {
 
     #[test]
     fn kind_round_trips_through_its_string_form() {
-        for target in SCAN_TARGETS {
-            assert_eq!(FileKind::from_str(target.kind.as_str()), Some(target.kind));
+        let kinds = SCAN_TARGETS.iter().map(|target| target.kind);
+        for kind in kinds.chain([FileKind::SkillFile]) {
+            assert_eq!(FileKind::from_str(kind.as_str()), Some(kind));
         }
     }
 

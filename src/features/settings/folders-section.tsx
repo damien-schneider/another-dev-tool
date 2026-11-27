@@ -269,7 +269,7 @@ export function FoldersSection({
   return (
     <SettingsSection
       action={hasFolders ? addButton : undefined}
-      description="The app looks in these folders for skills (any SKILL.md), Claude agents, Cursor rules, and AGENTS.md, CLAUDE.md and GEMINI.md files."
+      description="The app looks in these folders for skills (any SKILL.md, with the text files in its folder), Claude agents, Cursor rules, and AGENTS.md, CLAUDE.md and GEMINI.md files."
       title="Folders"
     >
       {shownFailure === null ? null : (

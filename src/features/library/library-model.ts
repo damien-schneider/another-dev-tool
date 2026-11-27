@@ -10,6 +10,7 @@ import {
   pathName,
   relativePath,
 } from "./library-paths";
+import { locateSkillFiles } from "./skill-file-locations";
 
 /** One row of the library: a file where it lives, or where a link makes it show up. */
 export interface LibraryEntry {
@@ -310,8 +311,9 @@ export function buildLibraryModel(
   );
   const builder = new ModelBuilder();
   const ranks = new Map<string, number>();
+  const isSkillFile = (file: FileRow) => file.kind === "skill-file";
 
-  for (const file of files) {
+  for (const file of files.filter((row) => !isSkillFile(row))) {
     const root = rootsById.get(file.rootId);
     if (!root) {
       continue;
@@ -345,6 +347,7 @@ export function buildLibraryModel(
   }
 
   builder.finish();
+  locateSkillFiles(builder.locations, files.filter(isSkillFile), indexed);
   const scopes = [...builder.scopes.values()];
   const homeRank = (scope: LibraryScope) => ranks.get(scope.path) ?? 0;
 

@@ -8,6 +8,7 @@ import {
   type LibraryCollection,
   type LibraryScope,
 } from "./library-model";
+import { skillFolderId } from "./skill-file-locations";
 import { withoutSubProjects } from "./sub-projects";
 
 const HOME = "/Users/me";
@@ -285,6 +286,28 @@ describe("buildLibraryModel", () => {
     expect(
       model.locationsByEntryId.get(agentsMd?.id ?? "")?.branchIds
     ).toContain(emil?.id);
+  });
+
+  it("lists a skill file under its skill, not as an entry of its own", () => {
+    const repo = `${HOME}/GitHub/skills`;
+    const inRepo = (id: number, relative: string, kind: FileKind) =>
+      skill(id, `${repo}/${relative}`, { kind, projectDir: repo });
+    const files = [
+      inRepo(1, "ux/SKILL.md", "skill"),
+      inRepo(2, "ux/references/deep/ui.md", "skill-file"),
+    ];
+    const model = buildLibraryModel(files, roots, HOME);
+
+    const [ux] = model.projects[0]?.collections ?? [];
+    expect(ux?.entries.map((entry) => entry.id)).toEqual(["file:1"]);
+    expect(ux?.entryCount).toBe(1);
+    const above = model.locationsByEntryId.get("file:1")?.branchIds ?? [];
+    expect(model.locationsByEntryId.get("file:2")?.branchIds).toEqual([
+      ...above,
+      "file:1",
+      skillFolderId("file:1", `${repo}/ux/references`),
+      skillFolderId("file:1", `${repo}/ux/references/deep`),
+    ]);
   });
 });
 

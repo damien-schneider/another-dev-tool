@@ -5,10 +5,12 @@ export type FileKind =
   | "gemini-md"
   | "cursor-rule"
   | "skill"
+  | "skill-file"
   | "claude-agent";
 
 const TARGET_LABELS: Record<FileKind, string> = {
   skill: "Skill",
+  "skill-file": "Skill file",
   "claude-agent": "Claude agent",
   "cursor-rule": "Cursor rule",
   "agents-md": "AGENTS.md",

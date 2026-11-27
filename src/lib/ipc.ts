@@ -168,6 +168,9 @@ export const listFileLinks = (fileId: number) =>
 export const listFolder = (path: string) =>
   call<FolderEntry[]>("list_folder", { path });
 
+export const listSkillsHoldingMore = () =>
+  call<number[]>("list_skills_holding_more");
+
 export const fileHistory = (fileId: number) =>
   call<FileHistory>("file_history", { fileId });
 

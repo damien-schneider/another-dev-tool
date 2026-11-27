@@ -1,9 +1,17 @@
-import { Bot, FileText, type LucideIcon, ScrollText, Zap } from "lucide-react";
+import {
+  Bot,
+  File,
+  FileText,
+  type LucideIcon,
+  ScrollText,
+  Zap,
+} from "lucide-react";
 
 import type { FileKind } from "@/lib/ipc-types";
 
 const KIND_ICONS: Record<FileKind, LucideIcon> = {
   skill: Zap,
+  "skill-file": File,
   "claude-agent": Bot,
   "cursor-rule": ScrollText,
   "agents-md": FileText,

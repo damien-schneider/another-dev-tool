@@ -1,5 +1,6 @@
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { readReference } from "@/features/agent/agent-references";
 import type { FileRow, Root } from "@/lib/ipc-types";
@@ -8,6 +9,12 @@ import { LibraryTree, type LibraryTreeMode } from "./library-tree";
 
 const LINK_MARK = /link/i;
 const CHAT_REFERENCE = /to the chat$/;
+
+beforeAll(() => {
+  mockIPC((command) =>
+    command === "list_skills_holding_more" ? [] : undefined
+  );
+});
 
 const roots: Root[] = [
   { id: 1, path: "/Users/me/GitHub", enabled: true, addedAt: 0 },

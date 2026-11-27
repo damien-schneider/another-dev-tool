@@ -13,12 +13,15 @@ use crate::error::{AppError, AppResult};
 use crate::events;
 use crate::scanner::placement::{home_of, owning_root, place, Reach};
 use crate::scanner::refs;
+use crate::scanner::skill_files::kind_at;
 use crate::scanner::store::{record_for, store, Indexable};
-use crate::scanner::targets::{classify, is_skipped_below};
+use crate::scanner::targets::is_skipped_below;
 use crate::scanner::walk::describe;
 
 /// FSEvents/inotify fire per keystroke in some editors; coalesce before touching the DB.
 const DEBOUNCE: Duration = Duration::from_millis(500);
+
+mod folders;
 
 pub struct WatcherHandle {
     _debouncer: Debouncer<RecommendedWatcher, NoCache>,
@@ -36,15 +39,15 @@ pub fn start(app: AppHandle, db: Arc<Db>, roots: Vec<Root>) -> AppResult<Watcher
             let Ok(debounced) = result else {
                 return;
             };
-            let paths: BTreeSet<PathBuf> = debounced
-                .iter()
-                .flat_map(|event| event.paths.clone())
-                .filter(|path| classify(path).is_some())
-                .collect();
-
-            if paths.is_empty() {
-                return;
-            }
+            let events = debounced.iter().map(|debounced| &debounced.event);
+            let paths = match folders::touched(&handler_db, &handler_roots, events) {
+                Ok(paths) if !paths.is_empty() => paths,
+                Ok(_) => return,
+                Err(error) => {
+                    log::warn!("watcher could not read the index: {error}");
+                    return;
+                }
+            };
             match reindex(&handler_db, &handler_roots, &paths) {
                 Ok(ids) => events::emit_index_updated(&app, ids),
                 Err(error) => log::warn!("watcher reindex failed: {error}"),
@@ -115,12 +118,18 @@ fn reindex_path(
     scan_id: i64,
     touched: &mut BTreeSet<i64>,
 ) -> AppResult<Vec<PathBuf>> {
-    if classify(path).is_none() {
-        return Ok(Vec::new());
-    }
     let Some(root) = owning_root(roots, path) else {
         return Ok(Vec::new());
     };
+    if kind_at(Path::new(&root.path), path).is_none() {
+        // a file that stopped being a target, like a reference whose SKILL.md left
+        let key = path.to_string_lossy();
+        let indexed = db.with_conn(|conn| files_repo::find_by_path(conn, &key))?;
+        return match indexed {
+            Some(_) => forget_path(db, &key, touched),
+            None => Ok(Vec::new()),
+        };
+    }
     // same answer as the walker, or the next scan would retire what is indexed here
     if is_skipped_below(Path::new(&root.path), path) {
         return Ok(Vec::new());
