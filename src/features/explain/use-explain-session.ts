@@ -23,14 +23,18 @@ import {
   explainSend,
   toIpcError,
 } from "@/lib/ipc";
+import type { CodeSelection } from "@/lib/review-ipc-types";
 
 import { append, place } from "../agent/agent-live";
-import type { AgentMessage } from "../agent/agent-messages";
+import type { AgentMessage, QuestionReference } from "../agent/agent-messages";
+import { selectionLabel } from "./review/code-selection";
 
 export interface ExplainRequest {
   text: string;
   level: ExplainLevel;
   settings: AgentRunSettings;
+  /** Lines of a pull request the question is about; empty outside a review. */
+  selections: CodeSelection[];
 }
 
 interface View {
@@ -68,6 +72,16 @@ const keyOf = (view: View) =>
 const same = (a: View, b: View) =>
   a.project === b.project && a.conversationId === b.conversationId;
 
+const asReferences = (
+  selections: CodeSelection[],
+  owner: string
+): QuestionReference[] =>
+  selections.map((selection, index) => ({
+    key: `${owner}-${index}`,
+    label: selectionLabel(selection),
+    title: selection.path,
+  }));
+
 function fromHistory(stored: ExplainStoredMessage[]): AgentMessage[] {
   return stored.map((message) =>
     message.role === "you"
@@ -76,6 +90,7 @@ function fromHistory(stored: ExplainStoredMessage[]): AgentMessage[] {
           role: "you",
           text: message.text,
           images: [],
+          references: asReferences(message.selections, `stored-${message.id}`),
         }
       : {
           key: `stored-${message.id}`,
@@ -230,6 +245,10 @@ export function useExplainSession(project: string | null): UseExplainSession {
         role: "you",
         text: request.text,
         images: [],
+        references: asReferences(
+          request.selections,
+          `you-${askedCount.current}`
+        ),
       };
       setError(null);
       setTranscripts((current) => ({
@@ -244,6 +263,7 @@ export function useExplainSession(project: string | null): UseExplainSession {
           text: request.text,
           level: request.level,
           settings: request.settings,
+          selections: request.selections,
         });
         const settled = {
           project: sentProject,

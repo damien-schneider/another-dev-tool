@@ -30,6 +30,12 @@ pub enum AppError {
     #[error("an analysis is already running")]
     AnalysisBusy,
 
+    #[error("the GitHub CLI (gh) was not found")]
+    GhMissing,
+
+    #[error("the GitHub CLI is not signed in")]
+    GhSignedOut,
+
     #[error("{0}")]
     Io(#[from] std::io::Error),
 
@@ -52,6 +58,8 @@ impl AppError {
             Self::AgentBusy => "agent_busy",
             Self::AgentMissing => "agent_missing",
             Self::AnalysisBusy => "analysis_busy",
+            Self::GhMissing => "gh_missing",
+            Self::GhSignedOut => "gh_signed_out",
             Self::Io(_) => "io",
             Self::Db(_) => "db",
             Self::Internal(_) => "internal",

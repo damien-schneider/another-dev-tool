@@ -48,6 +48,20 @@ import type {
   WriteResult,
 } from "./ipc-types";
 import type { PatternsState } from "./patterns-ipc-types";
+import type {
+  ChangedFile,
+  CodeSelection,
+  FileTexts,
+  PrKey,
+  ReviewCheck,
+  ReviewCommit,
+  ReviewInbox,
+  ReviewRange,
+  ReviewSnapshot,
+  ReviewStorage,
+  ReviewThread,
+  SourceChoice,
+} from "./review-ipc-types";
 import type { TextSelection } from "./text-selection";
 
 export class IpcError extends Error {
@@ -245,6 +259,7 @@ export const explainSend = (request: {
   text: string;
   level: ExplainLevel;
   settings: AgentRunSettings;
+  selections: CodeSelection[];
 }) => call<AgentStarted>("explain_send", request);
 
 export const explainCancel = () => call<null>("explain_cancel");
@@ -260,6 +275,63 @@ export const explainRecentProjects = () =>
 
 export const explainReadSource = (project: string, path: string) =>
   call<SourceFile>("explain_read_source", { project, path });
+
+export const reviewInbox = () => call<ReviewInbox>("review_inbox");
+
+export const reviewOpen = (key: PrKey) =>
+  call<ReviewSnapshot>("review_open", { key });
+
+export const reviewChooseSource = (reviewId: number, source: SourceChoice) =>
+  call<ReviewSnapshot>("review_choose_source", { reviewId, source });
+
+export const reviewCancel = (reviewId: number) =>
+  call<null>("review_cancel", { reviewId });
+
+export const reviewGet = (reviewId: number) =>
+  call<ReviewSnapshot>("review_get", { reviewId });
+
+export const reviewChanges = (reviewId: number, range: ReviewRange) =>
+  call<ChangedFile[]>("review_changes", { reviewId, range });
+
+export const reviewFiles = (
+  reviewId: number,
+  range: ReviewRange,
+  files: { path: string; oldPath: string | null }[]
+) => call<FileTexts[]>("review_files", { reviewId, range, files });
+
+export const reviewCommits = (reviewId: number) =>
+  call<ReviewCommit[]>("review_commits", { reviewId });
+
+export const reviewSetViewed = (
+  reviewId: number,
+  path: string,
+  blob: string | null
+) => call<null>("review_set_viewed", { reviewId, path, blob });
+
+export const reviewThreads = (reviewId: number) =>
+  call<ReviewThread[]>("review_threads", { reviewId });
+
+export const reviewCheck = (reviewId: number) =>
+  call<ReviewCheck>("review_check", { reviewId });
+
+export const reviewUpdate = (reviewId: number) =>
+  call<ReviewSnapshot>("review_update", { reviewId });
+
+export const reviewDiscard = (reviewId: number) =>
+  call<null>("review_discard", { reviewId });
+
+export const reviewTouch = (reviewId: number) =>
+  call<null>("review_touch", { reviewId });
+
+export const reviewStorage = () => call<ReviewStorage>("review_storage");
+
+export const reviewDeleteAll = () => call<null>("review_delete_all");
+
+export const reviewForgetSource = (source: {
+  host: string;
+  owner: string;
+  repo: string;
+}) => call<null>("review_forget_source", source);
 
 export const listDuplicates = () => call<DuplicateGroup[]>("list_duplicates");
 

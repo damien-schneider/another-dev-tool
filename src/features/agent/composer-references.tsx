@@ -13,7 +13,7 @@ import {
   readReference,
 } from "./agent-references";
 
-function ReferenceChip({
+export function ReferenceChip({
   icon,
   label,
   title,

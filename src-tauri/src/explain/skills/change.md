@@ -11,7 +11,8 @@ Goal: the reader understands what the change does and why, grouped by intent, an
 
 - Uncommitted: `git status --porcelain`, `git diff --stat`, `git diff --cached --stat`.
 - A commit: `git show --stat <rev>` (message, author, files), then `git show <rev> -- <path>` per file that matters.
-- A branch: find its base with `git rev-parse --abbrev-ref origin/HEAD` (fall back to `main` or `master`), then `git log --oneline <base>..HEAD` and `git diff --stat <base>...HEAD`.
+- A pull request this session reviews: use the merge base the session names, `git diff --stat <merge base> HEAD` and `git log --oneline <merge base>..HEAD`; skip the base lookup below.
+- A branch: find its base with `git rev-parse --abbrev-ref origin/HEAD` (fall back to `main` or `master`), then `git log --oneline <base>..HEAD` and `git diff --stat <base>...HEAD`. A branch stacked on another feature branch shows that branch's commits too; when `git log` lists commits that aren't this branch's, say the change is overstated and which commits belong elsewhere.
 - Read the hunks of the files that carry the intent; skim lockfiles, generated files, and snapshots, and say you did.
 
 ## Understand it

@@ -8,6 +8,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::explain::Explainer;
 use crate::patterns::Runner;
+use crate::review::Reviews;
 use crate::watcher::WatcherHandle;
 
 pub struct RunningScan {
@@ -23,6 +24,7 @@ pub struct AppState {
     pub catalog: Catalog,
     pub explainer: Explainer,
     pub patterns: Runner,
+    pub reviews: Reviews,
     scan: Mutex<Option<RunningScan>>,
     watcher: Mutex<Option<WatcherHandle>>,
 }
@@ -34,6 +36,7 @@ impl AppState {
         agent_dir: PathBuf,
         agents_dir: PathBuf,
         explainer_plugin_dir: PathBuf,
+        reviews_dir: PathBuf,
     ) -> Self {
         Self {
             db: Arc::new(db),
@@ -43,6 +46,7 @@ impl AppState {
             catalog: Catalog::new(agents_dir),
             explainer: Explainer::new(explainer_plugin_dir),
             patterns: Runner::default(),
+            reviews: Reviews::new(reviews_dir),
             scan: Mutex::new(None),
             watcher: Mutex::new(None),
         }
@@ -114,6 +118,7 @@ mod tests {
             PathBuf::from("/tmp/agent"),
             PathBuf::from("/tmp/acp-agents"),
             PathBuf::from("/tmp/explainer"),
+            PathBuf::from("/tmp/reviews"),
         )
     }
 

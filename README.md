@@ -12,6 +12,8 @@ Patterns finds what you keep telling your agents. It reads the prompts you typed
 
 Explain answers questions about any folder on your Mac, git repository or not. Pick a project, ask how something works, where it lives or why it is built that way, and Claude (through your Claude Code CLI, read-only: it can search, read and run `git log`-style commands, never write) finds the relevant code and answers in plain words. The Detail slider sets the length, from a one-line gist to a deep dive; Shorter and Deeper redo the last answer one level down or up. Answers draw diagrams, step-by-step walkthroughs, charts and headline numbers from what Claude actually read or measured, and every `path:line` citation opens the real file at those lines beside the answer. Conversations are kept per project.
 
+To review a pull request, paste its link into Explain, or pick one waiting for your review. The app reuses your clone of the repository or, with your OK, downloads a light copy, then shows the diff; select lines to ask about them, and press Update when the PR gets new commits. Everything is deleted a day after you last opened the review, and Settings → Reviews shows the space used. Requires the GitHub CLI (`gh`), signed in.
+
 ## Development
 
 Requires [Bun](https://bun.sh), [Rust](https://rustup.rs) and the Xcode command line tools.

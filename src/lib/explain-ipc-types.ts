@@ -1,4 +1,5 @@
 import type { AgentAnswerMeta, AgentPart } from "./agent-ipc-types";
+import type { CodeSelection } from "./review-ipc-types";
 
 /** Mirrors explain::Level */
 export type ExplainLevel = "gist" | "brief" | "standard" | "detailed" | "deep";
@@ -16,6 +17,8 @@ export interface ExplainStoredMessage {
   text: string;
   parts: AgentPart[];
   meta: AgentAnswerMeta | null;
+  /** Lines of a pull request the question was asked about. */
+  selections: CodeSelection[];
 }
 
 /** Mirrors explain::source::SourceFile */

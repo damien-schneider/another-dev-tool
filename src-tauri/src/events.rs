@@ -23,6 +23,7 @@ pub const AGENT_ERROR: &str = "agent:error";
 pub const PATTERNS_PROGRESS: &str = "patterns:progress";
 pub const PATTERNS_DONE: &str = "patterns:done";
 pub const PATTERNS_ERROR: &str = "patterns:error";
+pub const REVIEW_PROGRESS: &str = "review:progress";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -176,6 +177,10 @@ pub fn emit_capture_shortcut_progress(app: &AppHandle, completed_taps: u8) {
 
 pub fn emit_capture_access_changed(app: &AppHandle, status: CaptureAccessStatus) {
     let _ = app.emit(CAPTURE_ACCESS_CHANGED, status);
+}
+
+pub fn emit_review_progress(app: &AppHandle, progress: &crate::review::Progress) {
+    let _ = app.emit(REVIEW_PROGRESS, progress);
 }
 
 #[cfg(test)]

@@ -26,6 +26,7 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@ctrl-ui/react/ui/alert";
+import { Badge } from "@ctrl-ui/react/ui/badge";
 import { Button } from "@ctrl-ui/react/ui/button";
 import {
   Dialog,
@@ -35,6 +36,7 @@ import {
   DialogTitle,
 } from "@ctrl-ui/react/ui/dialog";
 import { Markdown, type MarkdownProps } from "@ctrl-ui/react/ui/markdown";
+import { SquareDashedText } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { type AgentImage, imageSource } from "./agent-images";
@@ -106,6 +108,20 @@ function UserTurn({ asked }: { asked: Asked }) {
       {asked.images.map((image) => (
         <SentImage image={image} key={image.id} />
       ))}
+      {asked.references?.length ? (
+        <div className="flex flex-wrap justify-end gap-1">
+          {asked.references.map((reference) => (
+            <Badge
+              key={reference.key}
+              title={reference.title}
+              variant="outline"
+            >
+              <SquareDashedText aria-hidden="true" />
+              {reference.label}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
       <ChatMessage authorLabel="You" density="compact" from="user">
         <ChatMessageRow>
           <ChatMessageBody>

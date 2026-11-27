@@ -12,6 +12,7 @@ mod git;
 mod managed_by;
 mod paths;
 mod patterns;
+mod review;
 mod scanner;
 mod state;
 mod sync;
@@ -64,6 +65,7 @@ pub fn run() {
                 app_data_dir.join("agent-conversations"),
                 app_data_dir.join("acp-agents"),
                 app_data_dir.join("explainer-plugin"),
+                app_data_dir.join("reviews"),
             ));
 
             let handle = app.handle().clone();
@@ -73,6 +75,7 @@ pub fn run() {
                 window.set_ignore_cursor_events(true)?;
             }
             capture::start(&handle);
+            review::cleanup::start(&handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -132,6 +135,23 @@ pub fn run() {
             commands::explain::explain_conversation,
             commands::explain::explain_recent_projects,
             commands::explain::explain_read_source,
+            commands::review::review_inbox,
+            commands::review::review_open,
+            commands::review::review_choose_source,
+            commands::review::review_cancel,
+            commands::review::review_get,
+            commands::review::review_changes,
+            commands::review::review_files,
+            commands::review::review_commits,
+            commands::review::review_set_viewed,
+            commands::review::review_threads,
+            commands::review::review_check,
+            commands::review::review_update,
+            commands::review::review_discard,
+            commands::review::review_touch,
+            commands::review::review_storage,
+            commands::review::review_delete_all,
+            commands::review::review_forget_source,
             commands::patterns::patterns_state,
             commands::patterns::patterns_analyze,
             commands::patterns::patterns_cancel,

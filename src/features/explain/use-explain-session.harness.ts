@@ -84,7 +84,14 @@ export const said = (
   id: number,
   role: "you" | "agent",
   text: string
-): ExplainStoredMessage => ({ id, role, text, parts: [], meta: null });
+): ExplainStoredMessage => ({
+  id,
+  role,
+  text,
+  parts: [],
+  meta: null,
+  selections: [],
+});
 
 export function resetMocks(saved: ExplainStoredMessage[] = []) {
   for (const handlers of Object.values(mocks.handlers)) {

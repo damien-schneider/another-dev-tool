@@ -7,7 +7,8 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@ctrl-ui/react/ui/empty";
-import { FolderOpen, Telescope } from "lucide-react";
+import { FolderOpen, GitPullRequest, Telescope } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { pathName } from "@/features/library/library-paths";
 
@@ -38,6 +39,71 @@ const STARTERS = [
       "Which parts are the hardest to understand or the riskiest to change, and why?",
   },
 ] as const;
+
+const REVIEW_STARTERS = [
+  {
+    label: "Summarize",
+    prompt:
+      "Summarize this pull request: what it changes and why, in a few sentences.",
+  },
+  {
+    label: "Where to start reviewing",
+    prompt:
+      "Where should I start reviewing this pull request? Order the files by what to read first and say why.",
+  },
+  {
+    label: "Risks & missing tests",
+    prompt:
+      "What are the risks in this change, and which cases does no test cover?",
+  },
+  {
+    label: "How it fits the codebase",
+    prompt:
+      "How does this change fit into the rest of the codebase? Name the code it affects without touching it.",
+  },
+] as const;
+
+interface Starter {
+  label: string;
+  prompt: string;
+}
+
+function StarterIntro({
+  icon,
+  title,
+  starters,
+  onPick,
+}: {
+  icon: ReactNode;
+  title: string;
+  starters: readonly Starter[];
+  onPick: (prompt: string) => void;
+}) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia>{icon}</EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>
+          Ask anything about the code. The detail slider sets how much you get
+          back, from one sentence to a full walkthrough.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent className="flex-row flex-wrap justify-center gap-2">
+        {starters.map((starter) => (
+          <Button
+            key={starter.label}
+            onClick={() => onPick(starter.prompt)}
+            size="sm"
+            variant="surface"
+          >
+            {starter.label}
+          </Button>
+        ))}
+      </EmptyContent>
+    </Empty>
+  );
+}
 
 export function NoProject({ onChoose }: { onChoose: () => void }) {
   return (
@@ -70,29 +136,28 @@ export function ExplainIntro({
   onPick: (prompt: string) => void;
 }) {
   return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia>
-          <Telescope />
-        </EmptyMedia>
-        <EmptyTitle>{`What do you want to know about ${pathName(project)}?`}</EmptyTitle>
-        <EmptyDescription>
-          Ask anything about the code. The detail slider sets how much you get
-          back, from one sentence to a full walkthrough.
-        </EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent className="flex-row flex-wrap justify-center gap-2">
-        {STARTERS.map((starter) => (
-          <Button
-            key={starter.label}
-            onClick={() => onPick(starter.prompt)}
-            size="sm"
-            variant="surface"
-          >
-            {starter.label}
-          </Button>
-        ))}
-      </EmptyContent>
-    </Empty>
+    <StarterIntro
+      icon={<Telescope />}
+      onPick={onPick}
+      starters={STARTERS}
+      title={`What do you want to know about ${pathName(project)}?`}
+    />
+  );
+}
+
+export function ReviewIntro({
+  title,
+  onPick,
+}: {
+  title: string;
+  onPick: (prompt: string) => void;
+}) {
+  return (
+    <StarterIntro
+      icon={<GitPullRequest />}
+      onPick={onPick}
+      starters={REVIEW_STARTERS}
+      title={`What do you want to know about “${title}”?`}
+    />
   );
 }
