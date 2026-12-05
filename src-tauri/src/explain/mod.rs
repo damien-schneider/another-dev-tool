@@ -1,3 +1,4 @@
+pub mod atlas;
 mod plugin;
 pub mod pull;
 pub mod selection;

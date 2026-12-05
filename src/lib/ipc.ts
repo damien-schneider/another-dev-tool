@@ -14,6 +14,7 @@ import type {
   AskConversationSummary,
 } from "./agent-ipc-types";
 import type {
+  Atlas,
   ExplainLevel,
   ExplainRecentProject,
   ExplainStoredMessage,
@@ -275,6 +276,9 @@ export const explainRecentProjects = () =>
 
 export const explainReadSource = (project: string, path: string) =>
   call<SourceFile>("explain_read_source", { project, path });
+
+export const explainAtlas = (project: string) =>
+  call<Atlas>("explain_atlas", { project });
 
 export const reviewInbox = () => call<ReviewInbox>("review_inbox");
 

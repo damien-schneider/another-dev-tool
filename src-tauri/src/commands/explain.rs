@@ -11,6 +11,7 @@ use crate::db::explain_repo::{self, Conversation, RecentProject, StoredMessage};
 use crate::db::reviews_repo::{self, Review};
 use crate::db::{now_ms, Db};
 use crate::error::{AppError, AppResult};
+use crate::explain::atlas::{self, Atlas};
 use crate::explain::selection::{self, CodeSelection};
 use crate::explain::source::{self, SourceFile};
 use crate::explain::{Level, Request};
@@ -47,6 +48,11 @@ pub fn explain_recent_projects(state: State<'_, AppState>) -> AppResult<Vec<Rece
 #[tauri::command(async)]
 pub fn explain_read_source(project: String, path: String) -> AppResult<SourceFile> {
     source::read(Path::new(&project), &path)
+}
+
+#[tauri::command(async)]
+pub fn explain_atlas(project: String) -> AppResult<Atlas> {
+    atlas::atlas(Path::new(&project), atlas::MAX_ENTRIES)
 }
 
 #[allow(clippy::too_many_arguments)]

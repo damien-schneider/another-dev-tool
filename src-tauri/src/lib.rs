@@ -135,6 +135,7 @@ pub fn run() {
             commands::explain::explain_conversation,
             commands::explain::explain_recent_projects,
             commands::explain::explain_read_source,
+            commands::explain::explain_atlas,
             commands::review::review_inbox,
             commands::review::review_open,
             commands::review::review_choose_source,

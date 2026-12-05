@@ -21,6 +21,26 @@ export interface ExplainStoredMessage {
   selections: CodeSelection[];
 }
 
+/** Mirrors explain::atlas::AtlasFile */
+export interface AtlasFile {
+  /** Relative to the project, with `/` separators. */
+  path: string;
+  bytes: number;
+}
+
+/** Mirrors explain::atlas::AtlasCollapsed: a directory too deep to list file by file. */
+export interface AtlasCollapsed {
+  dir: string;
+  files: number;
+  bytes: number;
+}
+
+/** Mirrors explain::atlas::Atlas */
+export interface Atlas {
+  files: AtlasFile[];
+  collapsed: AtlasCollapsed[];
+}
+
 /** Mirrors explain::source::SourceFile */
 export interface SourceFile {
   /** Relative to the project, with `/` separators. */
