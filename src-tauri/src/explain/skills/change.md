@@ -23,7 +23,9 @@ Goal: the reader understands what the change does and why, grouped by intent, an
 
 ## Answer shape
 
+Go from what the reader sees to where it lives, one layer at a time, so they can stop at any layer with a true picture.
+
 1. One sentence: what the change does for the user or the codebase.
-2. A `files` block with `change` kinds and each file's role in the change.
-3. Per intent group: 1 to 3 sentences, with refs to the new code.
-4. Detailed and up: an `excerpt` of the most important new lines, and the risks worth checking.
+2. When behaviour changes: a before-and-after table, one row per case, with what the user or caller actually gets in each cell (the real text, value or result). Find the real values in the code, the tests or the diff; never invent them.
+3. How it works: per intent group, 1 to 3 sentences with refs to the new code. From Standard up, an `excerpt` with `notes` on the lines that carry the change, or `steps` with a `value` per stage when data passes through several.
+4. Detailed and up: a `files` block with `change` kinds and each file's role, and the risks worth checking.

@@ -11,14 +11,17 @@ describe("the explainer's system prompt", () => {
       ([, language, body = ""]) => ({ kind: blockKind(language), body })
     );
 
-    expect(examples.map(({ kind }) => kind)).toEqual([
-      "diagram",
-      "steps",
-      "excerpt",
-      "files",
-      "chart",
-      "stats",
-    ]);
+    expect(new Set(examples.map(({ kind }) => kind))).toEqual(
+      new Set([
+        "diagram",
+        "steps",
+        "sequence",
+        "excerpt",
+        "files",
+        "chart",
+        "stats",
+      ])
+    );
     for (const { kind, body } of examples) {
       expect(kind && parseBlock(kind, body)).not.toBeNull();
     }
@@ -187,8 +190,127 @@ describe("parseBlock", () => {
       spec: {
         ref: { path: "src/a.ts", start: 10, end: 20 },
         focus: [14, 15, 16],
+        notes: [],
         note: "The loop",
       },
     });
+  });
+
+  it("highlights every focus range and every annotated line, once each", () => {
+    const block = parseBlock(
+      "excerpt",
+      JSON.stringify({
+        ref: "src/a.ts:10-30",
+        focus: "12, 14-15",
+        notes: [
+          { lines: "15-16", text: "Retries twice" },
+          { lines: "nonsense", text: "Dropped" },
+          { lines: "20" },
+          { lines: "24", text: "Gives up" },
+        ],
+      })
+    );
+
+    expect(block).toEqual({
+      kind: "excerpt",
+      spec: {
+        ref: { path: "src/a.ts", start: 10, end: 30 },
+        focus: [12, 14, 15, 16, 24],
+        notes: [
+          { lines: { start: 15, end: 16 }, text: "Retries twice" },
+          { lines: { start: 24, end: 24 }, text: "Gives up" },
+        ],
+        note: null,
+      },
+    });
+  });
+
+  it("keeps the concrete value a step carries", () => {
+    const block = parseBlock(
+      "steps",
+      JSON.stringify({
+        steps: [{ title: "Hand back an id", value: '{ "runId": 7 }' }],
+      })
+    );
+
+    expect(block).toEqual({
+      kind: "steps",
+      spec: {
+        title: null,
+        steps: [
+          {
+            title: "Hand back an id",
+            detail: null,
+            value: '{ "runId": 7 }',
+            ref: null,
+          },
+        ],
+      },
+    });
+  });
+
+  it("keeps sequence messages between known actors only", () => {
+    const block = parseBlock(
+      "sequence",
+      JSON.stringify({
+        title: "The answer streams back after the id",
+        actors: [
+          { id: "ui", label: "Chat panel" },
+          { id: "rust", label: "Rust backend", ref: "src-tauri/src/lib.rs" },
+          { id: "ui", label: "Duplicate" },
+        ],
+        messages: [
+          { from: "ui", to: "rust", label: "Send question" },
+          { from: "rust", to: "ghost", label: "Dropped" },
+          { from: "rust", to: "ui", label: "Run id", value: "7", reply: true },
+          { from: "ui", to: "rust" },
+        ],
+      })
+    );
+
+    expect(block).toEqual({
+      kind: "sequence",
+      spec: {
+        title: "The answer streams back after the id",
+        actors: [
+          { id: "ui", label: "Chat panel", ref: null },
+          {
+            id: "rust",
+            label: "Rust backend",
+            ref: { path: "src-tauri/src/lib.rs", start: null, end: null },
+          },
+        ],
+        messages: [
+          {
+            from: "ui",
+            to: "rust",
+            label: "Send question",
+            value: null,
+            ref: null,
+            reply: false,
+          },
+          {
+            from: "rust",
+            to: "ui",
+            label: "Run id",
+            value: "7",
+            ref: null,
+            reply: true,
+          },
+        ],
+      },
+    });
+  });
+
+  it("rejects a sequence with one actor", () => {
+    expect(
+      parseBlock(
+        "sequence",
+        JSON.stringify({
+          actors: [{ id: "ui" }],
+          messages: [{ from: "ui", to: "ui", label: "Think" }],
+        })
+      )
+    ).toBeNull();
   });
 });

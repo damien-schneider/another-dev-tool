@@ -14,7 +14,7 @@ import { SquareArrowOutUpRight } from "lucide-react";
 import { useExplainSurface } from "../explain-surface";
 import { formatCodeRef } from "../source/code-ref";
 import { useSourceFile } from "../source/use-source-file";
-import type { ExcerptSpec } from "./block-specs";
+import type { ExcerptNoteSpec, ExcerptSpec, LineRange } from "./block-specs";
 
 const MAX_LINES = 60;
 const SKELETON_WIDTHS = ["w-3/5", "w-4/5", "w-2/5", "w-3/4"];
@@ -37,6 +37,33 @@ function excerptLines(text: string, spec: ExcerptSpec) {
     start,
     hidden: end - shownEnd,
   };
+}
+
+function lineLabel({ start, end }: LineRange) {
+  return start === end ? `Line ${start}` : `Lines ${start}–${end}`;
+}
+
+function ExcerptNotes({ notes }: { notes: ExcerptNoteSpec[] }) {
+  return (
+    <ol
+      aria-label="Notes"
+      className="flex flex-col gap-1.5 px-4 pt-3 last:pb-3"
+    >
+      {notes.map((item) => (
+        <li
+          className="flex items-baseline gap-3"
+          key={`${item.lines.start}-${item.lines.end}:${item.text}`}
+        >
+          <Text className="w-20 shrink-0" mono size="caption" tone="muted">
+            {lineLabel(item.lines)}
+          </Text>
+          <Text className="min-w-0" size="caption">
+            {item.text}
+          </Text>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 export function ExcerptBlock({ spec }: { spec: ExcerptSpec }) {
@@ -108,6 +135,7 @@ export function ExcerptBlock({ spec }: { spec: ExcerptSpec }) {
           {`${excerpt.hidden} more ${excerpt.hidden === 1 ? "line" : "lines"} in the file`}
         </Button>
       ) : null}
+      {spec.notes.length > 0 ? <ExcerptNotes notes={spec.notes} /> : null}
       {spec.note ? (
         <div className="px-4 pt-2 pb-3">
           <Text size="caption" tone="muted">

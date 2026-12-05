@@ -42,9 +42,9 @@ const STARTERS = [
 
 const REVIEW_STARTERS = [
   {
-    label: "Summarize",
+    label: "Explain the change",
     prompt:
-      "Summarize this pull request: what it changes and why, in a few sentences.",
+      "Explain this pull request: what it does, what changes before and after, how it works, and where it sits in the codebase.",
   },
   {
     label: "Where to start reviewing",

@@ -9,6 +9,7 @@ import { ChartBlock } from "./chart-block";
 import { DiagramBlock } from "./diagram/diagram-block";
 import { ExcerptBlock } from "./excerpt-block";
 import { FilesBlock } from "./files-block";
+import { SequenceBlock } from "./sequence-block";
 import { StatsBlock } from "./stats-block";
 import { StepsBlock } from "./steps-block";
 
@@ -19,6 +20,7 @@ const PENDING_LABELS: Record<BlockKind, string> = {
   steps: "Laying out the steps…",
   excerpt: "Pulling up the code…",
   stats: "Counting…",
+  sequence: "Lining up who talks to whom…",
 };
 
 function BlockFrame({
@@ -87,6 +89,12 @@ function RenderedBlock({ block }: { block: ParsedBlock }) {
       return (
         <BlockFrame title={block.spec.title}>
           <StatsBlock spec={block.spec} />
+        </BlockFrame>
+      );
+    case "sequence":
+      return (
+        <BlockFrame title={block.spec.title}>
+          <SequenceBlock spec={block.spec} />
         </BlockFrame>
       );
     default:

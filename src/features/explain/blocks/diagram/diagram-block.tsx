@@ -41,11 +41,7 @@ import { type ReactNode, useMemo } from "react";
 
 import { useExplainSurface } from "../../explain-surface";
 import { codeRefLabel, formatCodeRef } from "../../source/code-ref";
-import {
-  type DiagramNodeKind,
-  type DiagramSpec,
-  keyedByContent,
-} from "../block-specs";
+import { keyedByContent } from "../block-specs";
 import {
   type DiagramClusterNode,
   type DiagramFlowEdge,
@@ -55,6 +51,7 @@ import {
   inlineHeight,
   readableLayout,
 } from "./diagram-layout";
+import type { DiagramNodeKind, DiagramSpec } from "./diagram-spec";
 
 const KIND_ICONS: Record<DiagramNodeKind, LucideIcon> = {
   entry: LogIn,

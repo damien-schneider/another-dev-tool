@@ -23,6 +23,6 @@ Search for what the user would see or type, in parallel:
 ## Answer shape
 
 1. One sentence that summarizes the whole path ("Clicking Save sends the draft to the backend, which writes it atomically and re-indexes the file.").
-2. A `steps` block, 3 to 8 steps, each with a `ref`. Use a `diagram` with `"direction": "right"` instead when several components talk back and forth.
-3. Standard and up: one `excerpt` of the single most important step, with `focus` on the key lines.
+2. A `steps` block, 3 to 8 steps, each with a `ref`. Follow one real input through it and put what it looks like at each step in `value`. When the path crosses processes or threads and the order or the waiting matters (UI and backend, a spawned CLI, a worker), use a `sequence` instead.
+3. Standard and up: one `excerpt` of the single most important step, with `notes` on the key lines.
 4. Detailed and up: error paths, edge cases, and why it is built this way.

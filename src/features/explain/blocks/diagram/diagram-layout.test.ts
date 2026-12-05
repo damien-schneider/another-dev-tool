@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-
-import type { DiagramNodeSpec, DiagramSpec } from "../block-specs";
 import {
   type DiagramFlowNode,
   layoutDiagram,
   readableLayout,
 } from "./diagram-layout";
+import type { DiagramNodeSpec, DiagramSpec } from "./diagram-spec";
 
 function node(id: string, group: string | null = null): DiagramNodeSpec {
   return {

@@ -64,8 +64,6 @@ export function ExplainView({
       setSource({ project, codeRef });
     }
   };
-  const surface: ExplainSurface | null =
-    project === null ? null : { project, openRef: openSource };
 
   const browse = async () => {
     const picked = await chooseFolder();
@@ -79,6 +77,14 @@ export function ExplainView({
     at: ExplainLevel = level,
     selections: CodeSelection[] = []
   ) => session.ask({ text, level: at, settings, selections });
+  const surface: ExplainSurface | null =
+    project === null
+      ? null
+      : {
+          project,
+          openRef: openSource,
+          ask: session.running ? null : (text) => ask(text),
+        };
 
   const thread = (extras: ThreadExtras) => (
     <ExplainThread

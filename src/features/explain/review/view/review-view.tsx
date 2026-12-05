@@ -183,6 +183,14 @@ function CopyForGithub({
   );
 }
 
+/** The follow-up an answer's blocks may send: only once the code is ready and no answer is running. */
+const followUp = (
+  stage: string | undefined,
+  running: boolean,
+  ask: (text: string, selections: CodeSelection[]) => Promise<void>
+): ExplainSurface["ask"] =>
+  stage === "ready" && !running ? (text) => ask(text, []) : null;
+
 /** A pull request under review: its diff to select lines in, beside the conversation about it. */
 export function ReviewView({
   review,
@@ -235,6 +243,7 @@ export function ReviewView({
 
   const surface: ExplainSurface | null = snapshot && {
     project: snapshot.checkoutDir,
+    ask: followUp(stage, session.running, ask),
     openRef: (codeRef) => {
       if (files.files?.some((file) => file.path === codeRef.path)) {
         navigate(codeRef.path);

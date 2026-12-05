@@ -9,6 +9,7 @@ import { ExplainBlock } from "./explain-block";
 const mocks = vi.hoisted(() => ({
   explainReadSource: vi.fn(),
   openRef: vi.fn(),
+  ask: vi.fn(),
 }));
 
 vi.mock("@/lib/ipc", () => ({
@@ -21,7 +22,9 @@ const OPEN_PARSER = /open src\/parser\.ts:3-8/i;
 
 function Surface({ children }: { children: ReactNode }) {
   return (
-    <ExplainSurfaceContext value={{ project: "/p", openRef: mocks.openRef }}>
+    <ExplainSurfaceContext
+      value={{ project: "/p", openRef: mocks.openRef, ask: mocks.ask }}
+    >
       {children}
     </ExplainSurfaceContext>
   );
@@ -37,6 +40,7 @@ describe("ExplainBlock", () => {
   beforeEach(() => {
     mocks.explainReadSource.mockReset();
     mocks.openRef.mockReset();
+    mocks.ask.mockReset();
   });
 
   it("shows a calm placeholder while the block is still streaming", () => {
@@ -121,5 +125,92 @@ describe("ExplainBlock", () => {
       codeLines(container, '[data-slot="line"][data-highlighted="true"]')
     ).toEqual(["const line12 = 12;", "const line13 = 13;"]);
     expect(mocks.explainReadSource).toHaveBeenCalledWith("/p", "src/loop.ts");
+  });
+
+  it("pins each note under the code with the lines it explains", async () => {
+    mocks.explainReadSource.mockResolvedValue({
+      path: "src/loop.ts",
+      text: "a\nb\nc\nd\ne",
+    });
+
+    render(
+      <Surface>
+        <ExplainBlock
+          kind="excerpt"
+          source={JSON.stringify({
+            ref: "src/loop.ts:1-5",
+            notes: [
+              { lines: "2-3", text: "Opens the file" },
+              { lines: "5", text: "Closes it" },
+            ],
+            note: "The file never stays open",
+          })}
+          streaming={false}
+        />
+      </Surface>
+    );
+
+    const notes = await screen.findByRole("list", { name: "Notes" });
+    expect(
+      [...notes.querySelectorAll("li")].map((item) => item.textContent)
+    ).toEqual(["Lines 2–3Opens the file", "Line 5Closes it"]);
+    expect(screen.getByText("The file never stays open")).toBeInTheDocument();
+  });
+
+  it("reads a sequence as numbered messages naming who talks to whom", () => {
+    render(
+      <Surface>
+        <ExplainBlock
+          kind="sequence"
+          source={JSON.stringify({
+            title: "The id comes back before the answer",
+            actors: [
+              { id: "ui", label: "Chat panel" },
+              { id: "rust", label: "Rust backend" },
+            ],
+            messages: [
+              { from: "ui", to: "rust", label: "Send question" },
+              {
+                from: "rust",
+                to: "ui",
+                label: "Run id",
+                value: "7",
+                reply: true,
+              },
+            ],
+          })}
+          streaming={false}
+        />
+      </Surface>
+    );
+
+    expect(
+      screen.getByText("The id comes back before the answer")
+    ).toBeInTheDocument();
+    const participants = screen.getByRole("list", { name: "Participants" });
+    expect(participants).toHaveTextContent("Chat panelRust backend");
+    const messages = screen.getByRole("list", { name: "Messages, in order" });
+    expect(
+      [...messages.querySelectorAll("li")].map((item) => item.textContent)
+    ).toEqual([
+      "From Chat panel to Rust backend: 1. Send question",
+      "From Rust backend to Chat panel, reply: 2. Run id7",
+    ]);
+  });
+
+  it("shows the value a step carries", () => {
+    render(
+      <Surface>
+        <ExplainBlock
+          kind="steps"
+          source={JSON.stringify({
+            steps: [{ title: "Hand back an id", value: '{ "runId": 7 }' }],
+          })}
+          streaming={false}
+        />
+      </Surface>
+    );
+
+    expect(screen.getByText('{ "runId": 7 }')).toBeInTheDocument();
   });
 });

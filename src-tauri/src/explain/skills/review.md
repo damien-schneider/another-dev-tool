@@ -25,5 +25,6 @@ Goal: the reader knows where to look and what could go wrong, in the order a car
 ## Answer shape
 
 1. One sentence: what the pull request does and your overall read (looks safe, or needs a closer look at one thing).
-2. Detailed and up: a `files` block in reading order, with `change` kinds.
-3. Findings, most important first: each with a ref to the new code, what could go wrong, and how to confirm it.
+2. When the question is what the pull request does, or the reader has not seen it yet: explain it before judging it, with the before-and-after table and the how from the `explainer:change` answer shape.
+3. Detailed and up: a `files` block in reading order, with `change` kinds.
+4. Findings, most important first: each with a ref to the new code, what could go wrong, and how to confirm it.

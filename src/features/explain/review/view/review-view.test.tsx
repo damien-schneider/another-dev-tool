@@ -152,7 +152,9 @@ describe("Reviewing a pull request in Explain", () => {
     renderExplain();
     await screen.findByText("2 new commits");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Summarize" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Explain the change" })
+    );
 
     await waitFor(() => expect(updateButton().disabled).toBe(true));
     act(() => {
