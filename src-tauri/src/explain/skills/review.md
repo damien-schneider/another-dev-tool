@@ -25,6 +25,6 @@ Goal: the reader knows where to look and what could go wrong, in the order a car
 ## Answer shape
 
 1. One sentence: what the pull request does and your overall read (looks safe, or needs a closer look at one thing).
-2. When the question is what the pull request does, or the reader has not seen it yet: explain it before judging it, with the before-and-after table and the how from the `explainer:change` answer shape.
-3. Detailed and up: a `files` block in reading order, with `change` kinds.
-4. Findings, most important first: each with a ref to the new code, what could go wrong, and how to confirm it.
+2. When the question is what the pull request does, or the reader has not seen it yet: from Standard up, explain it before judging it with the walkthrough from the `explainer:change` answer shape (claim, compare, intent groups, how it works, callers and consumers, zoom out). The app marks each file from the diff, so `mark` only the parts you add as nodes.
+3. Without a walkthrough, Detailed and up: a `files` block in reading order, with `change` kinds.
+4. Findings, after the block, most important first: each with a ref to the new code, what could go wrong, and how to confirm it. A finding that lives in one place can also be its own stop, just before the zoom out.

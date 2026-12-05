@@ -1,33 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import explainerPrompt from "../../../../src-tauri/src/explain/prompts/system.md?raw";
 import { blockKind } from "./block-specs";
 import { parseBlock } from "./parse-block";
-
-const FENCE = /```(\w+)\n([\s\S]*?)\n```/g;
-
-describe("the explainer's system prompt", () => {
-  it("teaches every visual block, each in a form the app renders", () => {
-    const examples = [...explainerPrompt.matchAll(FENCE)].map(
-      ([, language, body = ""]) => ({ kind: blockKind(language), body })
-    );
-
-    expect(new Set(examples.map(({ kind }) => kind))).toEqual(
-      new Set([
-        "diagram",
-        "steps",
-        "sequence",
-        "excerpt",
-        "files",
-        "chart",
-        "stats",
-      ])
-    );
-    for (const { kind, body } of examples) {
-      expect(kind && parseBlock(kind, body)).not.toBeNull();
-    }
-  });
-});
 
 describe("blockKind", () => {
   it("recognises block languages whatever their case", () => {

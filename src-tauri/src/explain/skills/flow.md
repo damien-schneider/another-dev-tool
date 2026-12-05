@@ -23,6 +23,6 @@ Search for what the user would see or type, in parallel:
 ## Answer shape
 
 1. One sentence that summarizes the whole path ("Clicking Save sends the draft to the backend, which writes it atomically and re-indexes the file.").
-2. A `steps` block, 3 to 8 steps, each with a `ref`. Follow one real input through it and put what it looks like at each step in `value`. When the path crosses processes or threads and the order or the waiting matters (UI and backend, a spawned CLI, a worker), use a `sequence` instead.
-3. Standard and up: one `excerpt` of the single most important step, with `notes` on the key lines.
-4. Detailed and up: error paths, edge cases, and why it is built this way.
+2. From Standard up, a walkthrough (see "Walkthroughs" in your instructions). Before the block, a one-sentence lead (a second only for the main consequence, never a third); after it, at most a two-sentence note on what you didn't read. Add each hop as a node in the file that holds it, with edges labelled by what moves between them. Then one stop per hop, from the trigger to the effect, each focused on its node. Follow one real input and show what it looks like at each hop in the `say` or a `steps` `value`. When the path crosses processes or threads and the order or the waiting matters (UI and backend, a spawned CLI, a worker), give that hop a `sequence`. Give the single most important hop an `excerpt` with `notes` on the key lines.
+3. Include a stop for who else calls into the path or reads what it produces, with edges, and end by zooming out to the top-level folders the path crosses.
+4. Below Standard, a `steps` block instead, 3 to 8 steps, each with a `ref`. Detailed and up, error paths, edge cases, and why it is built this way, as stops of their own.
