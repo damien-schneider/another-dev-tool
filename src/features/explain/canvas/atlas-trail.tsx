@@ -20,7 +20,7 @@ export function AtlasTrail({
   const last = trail.at(-1);
   return (
     <div
-      className="bg-card/90 border-border rounded-md border px-2.5 py-1 shadow-sm"
+      className="bg-card/90 border-border rounded-md border px-2.5 py-1 shadow-sm @max-[900px]:max-w-[calc(100cqw-14rem)]"
       ref={ref}
     >
       <Breadcrumb aria-label="You are here">

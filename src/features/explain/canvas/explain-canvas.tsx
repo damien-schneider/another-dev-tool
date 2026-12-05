@@ -26,13 +26,16 @@ import { CodePeek } from "./code-peek";
 import { AtlasPart } from "./part-node";
 import { AtlasRegion } from "./region-node";
 import { RegionToolbar } from "./region-toolbar";
-import { StopCard } from "./stop-card";
+import { NARROW_PANE, StopCard } from "./stop-card";
 import { type CanvasNode, regionId, useAtlasScene } from "./use-atlas-scene";
 import { useWalkthroughCamera } from "./use-walkthrough-camera";
 import { useWalkthroughPlayer } from "./use-walkthrough-player";
 import {
+  exploreScene,
   marksInside,
   mergedMarks,
+  type PlacedPart,
+  pathTrail,
   stopBounds,
   stopParts,
   stopScene,
@@ -50,6 +53,7 @@ const EDGE_TYPES: EdgeTypes = { diagram: DiagramEdgePath };
 const PRO_OPTIONS = { hideAttribution: true };
 const NO_CHANGES: ReadonlyMap<string, WalkthroughMark> = new Map();
 const NO_GHOSTS: readonly string[] = [];
+const NO_PARTS: ReadonlyMap<string, PlacedPart> = new Map();
 
 export interface ExplainCanvasProps {
   atlas: Atlas;
@@ -118,6 +122,8 @@ function CanvasScene({
   const scene = useMemo(() => stopScene(spec, stop), [spec, stop]);
   const paneWidth = useViewportStore((state) => state.width);
   const paneHeight = useViewportStore((state) => state.height);
+  // The card docks along the bottom of a narrow pane, so the minimap moves up out of its way.
+  const narrow = paneWidth > 0 && paneWidth < NARROW_PANE;
   const parts = useMemo(
     () =>
       stopParts(layout, spec, stop, scene.parts, {
@@ -130,15 +136,17 @@ function CanvasScene({
     () => stopBounds(layout, parts, stop),
     [layout, parts, stop]
   );
+  const pane = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const trailRef = useRef<HTMLDivElement>(null);
   const minimap = useRef<SVGSVGElement>(null);
+  const widgets = useMemo(() => [card, trailRef, minimap], []);
   const { arrived, frame } = useWalkthroughCamera({
     stop: index,
     bounds: target,
-    card,
-    trail: trailRef,
-    minimap,
+    pane,
+    widgets,
+    follow: !exploring,
   });
   const here = arrived === index;
   const marks = useMemo(
@@ -146,16 +154,23 @@ function CanvasScene({
     [changes, here, stop]
   );
   const marked = useMemo(() => marksInside(marks), [marks]);
+  const drawn = useMemo(
+    () => (exploring ? exploreScene(scene) : scene),
+    [exploring, scene]
+  );
   const { nodes, edges, onMoveEnd } = useAtlasScene({
     layout,
-    parts,
-    scene,
+    parts: exploring ? NO_PARTS : parts,
+    scene: drawn,
     target,
     marks,
     marked,
   });
-  const trail = useMemo(() => trailOf(spec, stop), [spec, stop]);
   const [selected, setSelected] = useState<string | null>(null);
+  const trail = useMemo(
+    () => (exploring ? pathTrail(selected ?? "") : trailOf(spec, stop)),
+    [exploring, selected, spec, stop]
+  );
   const shown = useMemo(
     () => withSelection(nodes, selected),
     [nodes, selected]
@@ -199,6 +214,7 @@ function CanvasScene({
       className="@container relative size-full"
       data-slot="explain-canvas"
       onKeyDown={onKeyDown}
+      ref={pane}
     >
       <ExplainSurfaceContext value={inCanvas}>
         <Flow<CanvasNode, DiagramFlowEdge>
@@ -225,7 +241,7 @@ function CanvasScene({
           <FlowPanel position="top-left">
             <AtlasTrail ref={trailRef} trail={trail} />
           </FlowPanel>
-          <FlowPanel position="bottom-right">
+          <FlowPanel position={narrow ? "top-right" : "bottom-right"}>
             <AtlasMinimap focus={target} layout={layout} ref={minimap} />
           </FlowPanel>
           {selected === null ? null : (

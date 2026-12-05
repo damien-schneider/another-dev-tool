@@ -40,9 +40,12 @@ function sourceWindow(text: string, codeRef: CodeRef) {
 export function SourceBody({
   project,
   codeRef,
+  copy = true,
 }: {
   project: string;
   codeRef: CodeRef;
+  /** Turning the copy button off drops ctrl-ui's floating frame, which lets the code scroll inside a bounded sheet. */
+  copy?: boolean;
 }) {
   const source = useSourceFile(project, codeRef.path);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -95,11 +98,10 @@ export function SourceBody({
           </Text>
         </div>
       ) : null}
-      {/* Without copy, a headerless Code has no floating frame, so the content stays bounded and scrolls. */}
       <Code
         chrome="embedded"
         className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]"
-        copy={false}
+        copy={copy}
       >
         <CodeContent
           aria-label={codeRef.path}

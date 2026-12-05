@@ -6,11 +6,7 @@ import {
   layoutAtlas,
   type Rect,
 } from "./atlas-layout";
-import {
-  cameraPadding,
-  expectedZoom,
-  framedBounds,
-} from "./use-walkthrough-camera";
+import { expectedZoom } from "./use-walkthrough-camera";
 import {
   marksInside,
   mergedMarks,
@@ -21,7 +17,11 @@ import {
   stopScene,
   trailOf,
 } from "./walkthrough-scene";
-import { parseWalkthrough, type WalkthroughSpec } from "./walkthrough-spec";
+import {
+  parseWalkthrough,
+  type WalkthroughSpec,
+  type WalkthroughStop,
+} from "./walkthrough-spec";
 
 const layout = layoutAtlas({
   files: [
@@ -228,30 +228,41 @@ describe("stopScene", () => {
 });
 
 describe("stopBounds", () => {
-  it("frames the focus, or the whole atlas when there is none", () => {
-    const parts = placeParts(layout, spec);
-    const app = layout.boxes.get("src/app.tsx");
+  const drawnAt = (stop: WalkthroughStop | undefined) =>
+    placeParts(layout, spec, { shown: stopScene(spec, stop).parts });
+  const union = (rects: Rect[]) => {
+    const left = Math.min(...rects.map(({ x }) => x));
+    const top = Math.min(...rects.map(({ y }) => y));
+    return {
+      x: left,
+      y: top,
+      width: Math.max(...rects.map(({ x, width }) => x + width)) - left,
+      height: Math.max(...rects.map(({ y, height }) => y + height)) - top,
+    };
+  };
 
-    expect(stopBounds(layout, parts, spec.stops[0])).toMatchObject({
-      x: app?.x,
-      y: app?.y,
-      width: app?.width,
-    });
+  it("frames the focus and every part the stop draws, or the whole atlas when there is none", () => {
+    const app = layout.boxes.get("src/app.tsx");
+    const first = drawnAt(spec.stops[0]);
+    const enqueue = first.get("enqueue")?.rect;
+    if (app === undefined || enqueue === undefined) {
+      throw new Error("missing file or part");
+    }
+    // The first stop draws enqueue() for its edge, so it frames it too.
+    expect(stopBounds(layout, first, spec.stops[0])).toEqual(
+      union([app, enqueue])
+    );
     // A focused part frames with the file it lives in.
-    const write = parts.get("write")?.rect;
+    const third = drawnAt(spec.stops[2]);
+    const write = third.get("write")?.rect;
     const writer = layout.boxes.get("src/save/writer.ts");
     if (write === undefined || writer === undefined) {
       throw new Error("missing part or file");
     }
-    const left = Math.min(write.x, writer.x);
-    const top = Math.min(write.y, writer.y);
-    expect(stopBounds(layout, parts, spec.stops[2])).toEqual({
-      x: left,
-      y: top,
-      width: Math.max(write.x + write.width, writer.x + writer.width) - left,
-      height: Math.max(write.y + write.height, writer.y + writer.height) - top,
-    });
-    expect(stopBounds(layout, parts, undefined)).toMatchObject({
+    expect(stopBounds(layout, third, spec.stops[2])).toEqual(
+      union([...third.values()].map(({ rect }) => rect).concat(writer))
+    );
+    expect(stopBounds(layout, new Map(), undefined)).toMatchObject({
       width: layout.root.width,
       height: layout.root.height,
     });
@@ -297,76 +308,5 @@ describe("trailOf", () => {
       "src/save/writer.ts",
     ]);
     expect(trailOf(spec, undefined)).toEqual([]);
-  });
-});
-
-describe("cameraPadding", () => {
-  it("keeps the focus clear of the card on whichever side leaves more room", () => {
-    const wide = cameraPadding(
-      { width: 1200, height: 800 },
-      { width: 448, height: 200 }
-    );
-    const narrow = cameraPadding(
-      { width: 600, height: 800 },
-      { width: 568, height: 220 }
-    );
-
-    expect(wide).toEqual({
-      top: "24px",
-      right: "24px",
-      left: "24px",
-      bottom: "240px",
-    });
-    expect(narrow).toEqual({
-      top: "24px",
-      right: "24px",
-      left: "24px",
-      bottom: "260px",
-    });
-    expect(
-      cameraPadding({ width: 1600, height: 500 }, { width: 448, height: 400 })
-    ).toEqual({ top: "24px", right: "24px", bottom: "24px", left: "488px" });
-    expect(cameraPadding({ width: 800, height: 600 }, null)).toBe("24px");
-  });
-
-  it("also keeps the focus clear of the breadcrumb and the minimap", () => {
-    const chrome = {
-      trail: { width: 460, height: 40 },
-      minimap: { width: 168, height: 112 },
-    };
-
-    // A short card: one bottom strip clears both corners.
-    expect(
-      cameraPadding(
-        { width: 1280, height: 800 },
-        { width: 448, height: 200 },
-        chrome
-      )
-    ).toEqual({ top: "80px", right: "24px", bottom: "240px", left: "24px" });
-    // A tall card goes to the left; the minimap then takes a strip on the right.
-    expect(
-      cameraPadding(
-        { width: 1600, height: 600 },
-        { width: 448, height: 500 },
-        chrome
-      )
-    ).toEqual({ top: "80px", right: "208px", bottom: "24px", left: "488px" });
-  });
-});
-
-describe("framedBounds", () => {
-  it("widens a small target around its centre so a stop never zooms in past 1.25", () => {
-    expect(
-      framedBounds(
-        { x: 100, y: 100, width: 180, height: 44 },
-        { width: 1000, height: 500 }
-      )
-    ).toEqual({ x: -210, y: -78, width: 800, height: 400 });
-  });
-
-  it("leaves a target that already needs a wide view alone", () => {
-    const wide = { x: 0, y: 0, width: 5000, height: 3000 };
-
-    expect(framedBounds(wide, { width: 1000, height: 500 })).toEqual(wide);
   });
 });

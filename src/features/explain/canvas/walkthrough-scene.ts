@@ -184,7 +184,9 @@ export function stopBounds(
   const focus = stop?.focus ?? [];
   const homes = focus.flatMap((target) => homeFile(layout, parts.get(target)));
   const rects = new Map([...parts].map(([id, { rect }]) => [id, rect]));
-  return boundsOf(layout, [...focus, ...homes], rects);
+  // Every part the stop draws is in frame, not only the focused ones: a part
+  // cut off at the pane's edge reads as a mistake.
+  return boundsOf(layout, [...focus, ...homes, ...parts.keys()], rects);
 }
 
 /** A part is never drawn smaller on screen than this share of its diagram size, when enlarging can help it. */
@@ -270,7 +272,22 @@ export function trailOf(
     return [];
   }
   const node = spec.nodes.find(({ id }) => id === first);
-  const path = node?.in ?? first;
+  return pathTrail(node?.in ?? first);
+}
+
+/** Every folder from the root down to `path`, then `path` itself; the root ("") has none. */
+export function pathTrail(path: string): string[] {
+  if (path === "") {
+    return [];
+  }
   const segments = path.split("/");
   return segments.map((_, index) => segments.slice(0, index + 1).join("/"));
+}
+
+/**
+ * Once the reader explores, the last stop's parts and links leave the map so
+ * every area can be seen and selected. Its open folders stay open.
+ */
+export function exploreScene(scene: StopScene): StopScene {
+  return { parts: [], edges: [], paths: scene.paths };
 }

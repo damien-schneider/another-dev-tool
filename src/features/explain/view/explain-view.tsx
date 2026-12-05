@@ -14,7 +14,7 @@ import type { LibraryScope } from "@/features/library/library-model";
 import type { ExplainLevel } from "@/lib/explain-ipc-types";
 import type { CodeSelection } from "@/lib/review-ipc-types";
 import { ClaudeCodeMissing } from "@/shared/components/claude-code-missing";
-
+import { WalkthroughPane } from "../canvas/walkthrough-pane";
 import { type ExplainSurface, ExplainSurfaceContext } from "../explain-surface";
 import { prLabel } from "../review/pr-link";
 import { useReview } from "../review/use-review";
@@ -33,6 +33,11 @@ const EXPLAIN_SETTINGS_SCOPE: SettingsScope = {
   defaults: { model: "opus", effort: "medium" },
 };
 const THREAD_STYLE = { "--cui-chat-layout-column-max-inline-size": "46rem" };
+
+/** What sits beside the conversation: the last thing the reader opened from an answer. */
+type Side =
+  | { kind: "source"; project: string; codeRef: CodeRef }
+  | { kind: "walkthrough"; project: string; source: string };
 
 export interface ExplainViewProps {
   projects: readonly LibraryScope[];
@@ -54,14 +59,11 @@ export function ExplainView({
   const [level, setLevel] = useDetailLevel();
   const [settings, setSettings] = useAgentSettings(EXPLAIN_SETTINGS_SCOPE);
   const [draft, setDraft] = useState("");
-  const [source, setSource] = useState<{
-    project: string;
-    codeRef: CodeRef;
-  } | null>(null);
+  const [side, setSide] = useState<Side | null>(null);
 
   const openSource = (codeRef: CodeRef) => {
     if (project !== null) {
-      setSource({ project, codeRef });
+      setSide({ kind: "source", project, codeRef });
     }
   };
 
@@ -84,6 +86,8 @@ export function ExplainView({
           project,
           openRef: openSource,
           ask: session.running ? null : (text) => ask(text),
+          openWalkthrough: (source) =>
+            setSide({ kind: "walkthrough", project, source }),
         };
 
   const thread = (extras: ThreadExtras) => (
@@ -125,8 +129,7 @@ export function ExplainView({
     });
   };
 
-  const shownSource =
-    source !== null && source.project === project ? source : null;
+  const shownSide = side !== null && side.project === project ? side : null;
 
   return (
     <ExplainSurfaceContext value={surface}>
@@ -170,11 +173,18 @@ export function ExplainView({
             <ClaudeCodeMissing madeBy="Explanations are written" />
           )}
         </ChatLayout>
-        {shownSource ? (
+        {shownSide?.kind === "source" ? (
           <SourcePane
-            codeRef={shownSource.codeRef}
-            onClose={() => setSource(null)}
-            project={shownSource.project}
+            codeRef={shownSide.codeRef}
+            onClose={() => setSide(null)}
+            project={shownSide.project}
+          />
+        ) : null}
+        {shownSide?.kind === "walkthrough" ? (
+          <WalkthroughPane
+            onClose={() => setSide(null)}
+            project={shownSide.project}
+            source={shownSide.source}
           />
         ) : null}
       </div>

@@ -122,7 +122,7 @@ export type ParsedJsonBlock =
 
 export type ParsedBlock =
   | ParsedJsonBlock
-  | { kind: "walkthrough"; spec: WalkthroughSpec };
+  | { kind: "walkthrough"; spec: WalkthroughSpec; source: string };
 
 export function blockKind(language: string | undefined): BlockKind | null {
   const name = language?.trim().toLowerCase();

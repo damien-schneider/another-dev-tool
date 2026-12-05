@@ -26,7 +26,12 @@ function renderCard(props: Partial<StopCardProps> = {}) {
   const handlers = { onBack: vi.fn(), onNext: vi.fn(), onReplay: vi.fn() };
   render(
     <ExplainSurfaceContext
-      value={{ project: "/repo", openRef: vi.fn(), ask: null }}
+      value={{
+        project: "/repo",
+        openRef: vi.fn(),
+        ask: null,
+        openWalkthrough: vi.fn(),
+      }}
     >
       <StopCard
         arrived

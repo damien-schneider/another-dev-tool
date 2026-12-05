@@ -20,8 +20,15 @@ export interface StopCardProps {
   onReplay: () => void;
 }
 
+/**
+ * Below this pane width a card beside the focus leaves it no room, so the
+ * card docks along the bottom instead. The `@max-[900px]` classes below
+ * must use the same number.
+ */
+export const NARROW_PANE = 900;
+
 const DOCK =
-  "bg-card border-border absolute bottom-4 left-4 z-10 flex w-[min(28rem,calc(100%-2rem))] rounded-lg border shadow-md outline-none @max-[720px]:right-4 @max-[720px]:w-auto";
+  "bg-card border-border absolute bottom-4 left-4 z-10 flex w-[min(28rem,calc(100%-2rem))] rounded-lg border shadow-md outline-none @max-[900px]:right-4 @max-[900px]:w-auto";
 
 function ExploreBar({
   ref,
@@ -77,7 +84,7 @@ export function StopCard(props: StopCardProps) {
         </Heading>
         {stop?.say ? <Text className="text-pretty">{stop.say}</Text> : null}
         {stop?.show ? (
-          <div className="mt-1.5 max-h-[min(45vh,24rem)] overflow-y-auto">
+          <div className="mt-1.5 max-h-[min(45vh,24rem)] overflow-y-auto @max-[900px]:max-h-[min(25vh,12rem)]">
             <RenderedBlock block={stop.show} />
           </div>
         ) : null}

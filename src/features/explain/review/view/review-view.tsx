@@ -43,8 +43,10 @@ import { type LineSelection, useLineSelection } from "../use-line-selection";
 import type { UseReview } from "../use-review";
 import { type ReviewFiles, useReviewFiles } from "../use-review-files";
 import { PrepareState } from "./prepare-state";
+import { ReviewCanvasPanel } from "./review-canvas";
 import { ReviewHeader } from "./review-header";
 import { UpdateBanner } from "./update-banner";
+import { useReviewCanvas } from "./use-review-canvas";
 
 const WIDE = "(min-width: 1100px)";
 
@@ -216,6 +218,7 @@ export function ReviewView({
   const wide = useWide();
   const [current, setCurrent] = useState<string | null>(null);
   const files = useReviewFiles(snapshot, range);
+  const canvas = useReviewCanvas(snapshot, files.files);
   const head = snapshot?.headOid ?? null;
   const selection = useLineSelection(head);
   const threads = useThreads(snapshot?.id ?? null, session);
@@ -244,7 +247,9 @@ export function ReviewView({
   const surface: ExplainSurface | null = snapshot && {
     project: snapshot.checkoutDir,
     ask: followUp(stage, session.running, ask),
+    openWalkthrough: canvas.open,
     openRef: (codeRef) => {
+      canvas.close();
       if (files.files?.some((file) => file.path === codeRef.path)) {
         navigate(codeRef.path);
       } else {
@@ -322,43 +327,45 @@ export function ReviewView({
             </>
           ) : null}
           <ResizablePanel className="flex flex-col" id="diff" minSize="24rem">
-            {showDiff && snapshot && head ? (
-              <>
-                <DiffToolbar
-                  files={files.files}
-                  offerSinceSeen={
-                    snapshot.seenHeadOid !== null &&
-                    snapshot.seenHeadOid !== head
-                  }
-                  onOptionsChange={changeOptions}
-                  onRangeChange={setRange}
-                  onTreeShownChange={wide ? setTreeStored : setNarrowTree}
-                  options={options}
-                  range={range}
-                  reviewId={snapshot.id}
-                  treeShown={treeShown}
-                />
-                <DiffPage
-                  current={current}
-                  files={files}
-                  head={head}
-                  locked={locked !== null || session.running}
-                  onAsk={send}
-                  onCompose={() => composerRef.current?.focus()}
-                  onCurrentChange={setCurrent}
-                  onNavigate={navigate}
-                  onOpenConversation={session.openConversation}
-                  options={options}
-                  picked={picked}
-                  scrollRef={scrollRef}
-                  selection={selection}
-                  snapshot={snapshot}
-                  threads={threads}
-                />
-              </>
-            ) : (
-              <PrepareState review={review} />
-            )}
+            <ReviewCanvasPanel canvas={canvas}>
+              {showDiff && snapshot && head ? (
+                <>
+                  <DiffToolbar
+                    files={files.files}
+                    offerSinceSeen={
+                      snapshot.seenHeadOid !== null &&
+                      snapshot.seenHeadOid !== head
+                    }
+                    onOptionsChange={changeOptions}
+                    onRangeChange={setRange}
+                    onTreeShownChange={wide ? setTreeStored : setNarrowTree}
+                    options={options}
+                    range={range}
+                    reviewId={snapshot.id}
+                    treeShown={treeShown}
+                  />
+                  <DiffPage
+                    current={current}
+                    files={files}
+                    head={head}
+                    locked={locked !== null || session.running}
+                    onAsk={send}
+                    onCompose={() => composerRef.current?.focus()}
+                    onCurrentChange={setCurrent}
+                    onNavigate={navigate}
+                    onOpenConversation={session.openConversation}
+                    options={options}
+                    picked={picked}
+                    scrollRef={scrollRef}
+                    selection={selection}
+                    snapshot={snapshot}
+                    threads={threads}
+                  />
+                </>
+              ) : (
+                <PrepareState review={review} />
+              )}
+            </ReviewCanvasPanel>
           </ResizablePanel>
           <ResizableHandle aria-label="Resize conversation" variant="hover" />
           <ResizablePanel

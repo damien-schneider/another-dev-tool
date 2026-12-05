@@ -4,6 +4,7 @@ import { Skeleton } from "@ctrl-ui/react/ui/skeleton";
 import { Text } from "@ctrl-ui/react/ui/typography";
 import { type ReactNode, useMemo } from "react";
 
+import { WalkthroughCard } from "../canvas/walkthrough-card";
 import type { BlockKind, ParsedBlock } from "./block-specs";
 import { ChartBlock } from "./chart-block";
 import { CompareBlock } from "./compare-block";
@@ -57,7 +58,14 @@ function BlockFrame({
   );
 }
 
-export function RenderedBlock({ block }: { block: ParsedBlock }) {
+export function RenderedBlock({
+  block,
+  streaming = false,
+}: {
+  block: ParsedBlock;
+  /** True while the answer around the block is still arriving. */
+  streaming?: boolean;
+}) {
   switch (block.kind) {
     case "diagram":
       return (
@@ -107,6 +115,16 @@ export function RenderedBlock({ block }: { block: ParsedBlock }) {
           <CompareBlock spec={block.spec} />
         </BlockFrame>
       );
+    case "walkthrough":
+      return (
+        <BlockFrame title={block.spec.headline}>
+          <WalkthroughCard
+            source={block.source}
+            spec={block.spec}
+            streaming={streaming}
+          />
+        </BlockFrame>
+      );
     default:
       return null;
   }
@@ -124,7 +142,7 @@ export function ExplainBlock({
   const block = useMemo(() => parseBlock(kind, source), [kind, source]);
 
   if (block !== null) {
-    return <RenderedBlock block={block} />;
+    return <RenderedBlock block={block} streaming={streaming} />;
   }
   if (streaming) {
     return (

@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,9 +17,11 @@ import {
   mocks,
   PROJECT,
   resetMocks,
+  said,
 } from "../../use-explain-session.harness";
 import { ExplainView } from "../../view/explain-view";
 import {
+  CART,
   CHECKOUT,
   emitProgress,
   HEAD,
@@ -41,6 +44,14 @@ vi.mock(
 const REVIEW_STORAGE_KEY = "another-dev-tool.explain-review";
 const FIRST_ADDED = /^Added line 1: /;
 const SECOND_ADDED = /^Added line 2: /;
+const WALKTHROUGH = [
+  "Tax now comes from the cart.",
+  "",
+  "```walkthrough",
+  '{"walkthrough": "Tax moves into the cart"}',
+  '{"stop": "The cart now charges tax itself", "say": "The old tax file is gone.", "focus": ["src/cart.ts", "src/old-tax.ts"], "mark": {"src/cart.ts": "new"}}',
+  "```",
+].join("\n");
 
 beforeEach(() => {
   resetMocks();
@@ -167,5 +178,56 @@ describe("Reviewing a pull request in Explain", () => {
     await waitFor(() =>
       expect(reviewMocks.reviewUpdate).toHaveBeenCalledWith(5)
     );
+  });
+
+  it("plays a walkthrough over the diff with the pull request's own file statuses, and goes back to the diff", async () => {
+    resetReviewMocks();
+    reviewMocks.reviewChanges.mockResolvedValue([
+      CART,
+      { ...CART, path: "src/old-tax.ts", status: "deleted" },
+    ]);
+    mocks.explainAtlas.mockResolvedValue({
+      files: [{ path: "src/cart.ts", bytes: 60 }],
+      collapsed: [],
+    });
+    mocks.explainConversation.mockResolvedValue([
+      said(1, "you", "Explain this pull request."),
+      said(2, "agent", WALKTHROUGH),
+    ]);
+    window.localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(KEY));
+    renderExplain();
+    await screen.findByRole("button", { name: SECOND_ADDED });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Explain the change" })
+    );
+    await waitFor(() => expect(mocks.explainSend).toHaveBeenCalled());
+    act(() => {
+      emitTextPart();
+      emitDelta(WALKTHROUGH);
+      emitDone();
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Play on map" }));
+
+    const map = await screen.findByRole("region", {
+      name: "Walkthrough on the map",
+    });
+    expect(mocks.explainAtlas).toHaveBeenCalledWith(CHECKOUT);
+    expect(within(map).getByText("Changed")).toBeTruthy();
+    expect(within(map).getByText("Removed")).toBeTruthy();
+    expect(within(map).queryByText("New")).toBeNull();
+    // The diff stays underneath, out of reach, so going back finds it as it was.
+    expect(
+      screen.getByRole("button", { name: SECOND_ADDED }).closest("[inert]")
+    ).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to diff" }));
+
+    expect(
+      screen.queryByRole("region", { name: "Walkthrough on the map" })
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: SECOND_ADDED }).closest("[inert]")
+    ).toBeNull();
   });
 });

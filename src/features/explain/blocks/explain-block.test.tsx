@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   explainReadSource: vi.fn(),
   openRef: vi.fn(),
   ask: vi.fn(),
+  openWalkthrough: vi.fn(),
 }));
 
 vi.mock("@/lib/ipc", () => ({
@@ -23,7 +24,12 @@ const OPEN_PARSER = /open src\/parser\.ts:3-8/i;
 function Surface({ children }: { children: ReactNode }) {
   return (
     <ExplainSurfaceContext
-      value={{ project: "/p", openRef: mocks.openRef, ask: mocks.ask }}
+      value={{
+        project: "/p",
+        openRef: mocks.openRef,
+        ask: mocks.ask,
+        openWalkthrough: mocks.openWalkthrough,
+      }}
     >
       {children}
     </ExplainSurfaceContext>

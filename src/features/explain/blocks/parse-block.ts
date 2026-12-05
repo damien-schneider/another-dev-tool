@@ -9,7 +9,7 @@ export function parseBlock(
 ): ParsedBlock | null {
   if (kind === "walkthrough") {
     const spec = parseWalkthrough(source);
-    return spec === null ? null : { kind, spec };
+    return spec === null ? null : { kind, spec, source };
   }
   const input = json(source);
   return input === null ? null : parseShow(kind, input);

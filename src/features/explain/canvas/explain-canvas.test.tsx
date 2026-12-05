@@ -66,7 +66,13 @@ function renderCanvas(
 ) {
   return render(
     <ExplainSurfaceContext
-      value={{ project: "/repo", openRef: vi.fn(), ask: null, ...surface }}
+      value={{
+        project: "/repo",
+        openRef: vi.fn(),
+        ask: null,
+        openWalkthrough: vi.fn(),
+        ...surface,
+      }}
     >
       <ExplainCanvas atlas={atlas} walkthrough={spec} {...props} />
     </ExplainSurfaceContext>
@@ -300,6 +306,32 @@ describe("exploring the map", () => {
     );
 
     expect(ask).toHaveBeenCalledWith("Explain src/save");
+  });
+
+  it("clears the last stop's parts and follows the selection in the breadcrumb", () => {
+    const { container } = renderCanvas({
+      walkthrough: walkthrough(
+        { walkthrough: "Saving goes through one queue" },
+        { node: "enqueue", in: "src/save/queue.ts", label: "enqueue()" },
+        { edge: ["src/app.tsx", "enqueue"], label: "on save" },
+        { stop: "The app hands every save to the queue", focus: ["enqueue"] }
+      ),
+    });
+    const trail = () =>
+      screen.getByRole("navigation", { name: "You are here" }).textContent;
+    const part = () =>
+      container.querySelector('.react-flow__node[data-id="part:enqueue"]');
+    expect(part()).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Explore" }));
+
+    expect(part()).toBeNull();
+    expect(container.querySelector(".react-flow__edge")).toBeNull();
+    expect(trail()).toBe("Repository");
+
+    select(container, "src/save");
+
+    expect(trail()).toBe("Repositorysrcsave");
   });
 
   it("can't ask while an answer is running", () => {

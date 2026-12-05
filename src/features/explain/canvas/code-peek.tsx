@@ -42,7 +42,7 @@ export function CodePeek({
               <SheetTitle>{formatCodeRef(codeRef)}</SheetTitle>
             </SheetHeader>
             <SheetBody className="flex min-h-0 flex-1 flex-col" padding="none">
-              <SourceBody codeRef={codeRef} project={project} />
+              <SourceBody codeRef={codeRef} copy={false} project={project} />
             </SheetBody>
           </>
         ) : null}
