@@ -8,6 +8,7 @@ import {
 } from "@xyflow/react";
 
 import type { AtlasBox } from "./atlas-layout";
+import { FILE_TEXT_ZOOM } from "./spot-labels";
 import type { WalkthroughMark } from "./walkthrough-spec";
 
 export interface RegionData extends Record<string, unknown> {
@@ -48,7 +49,6 @@ const MARK_BORDERS: Record<WalkthroughMark, string> = {
 };
 
 /** Files only get text once it can be read; below this zoom they are cells. */
-const FILE_TEXT_ZOOM = 0.4;
 const BASE_FONT = 12;
 /** The share of a folder's header its name may fill. */
 const HEADER_TEXT = 0.6;
@@ -154,11 +154,11 @@ const SPOT_RING = 3;
 const SPOT_GAP = 3;
 
 /**
- * A ring around the box the stop points at, and its name above it, drawn at
- * the same size on screen at any zoom. It reads the exact zoom rather than
- * the bucket, and only a stop's few spots do.
+ * A ring around the box the stop points at, drawn at the same width on
+ * screen at any zoom. It reads the exact zoom rather than the bucket, and
+ * only a stop's few spots do. Their names are drawn by `SpotLabels`.
  */
-function Spot({ box, labelled }: { box: AtlasBox; labelled: boolean }) {
+function Spot() {
   const zoom = useViewportStore((state) => state.transform[2]);
   const inset = -(SPOT_RING + SPOT_GAP) / zoom;
   return (
@@ -167,27 +167,16 @@ function Spot({ box, labelled }: { box: AtlasBox; labelled: boolean }) {
       className="pointer-events-none absolute rounded-md border-solid border-(--primary)"
       data-slot="atlas-spot"
       style={{ inset, borderWidth: SPOT_RING / zoom }}
-    >
-      {labelled ? (
-        <span
-          className="bg-primary text-primary-foreground absolute bottom-full left-0 mb-1 origin-bottom-left rounded-sm px-1.5 py-0.5 font-mono text-xs whitespace-nowrap"
-          style={{ transform: `scale(${1 / zoom})` }}
-        >
-          {box.name}
-        </span>
-      ) : null}
-    </div>
+    />
   );
 }
 
 export function AtlasRegion({ data, selected }: NodeProps<RegionNode>) {
   const { box, linked, spot } = data;
   const isFile = box.kind === "file" || box.kind === "ghost";
-  // Files lose their names when zoomed out, so a spotted file carries its own.
-  const labelled = isFile && data.zoom < FILE_TEXT_ZOOM;
   return (
     <>
-      {spot ? <Spot box={box} labelled={labelled} /> : null}
+      {spot ? <Spot /> : null}
       <div
         className={cn(
           regionClass(data),

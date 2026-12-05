@@ -194,6 +194,21 @@ export function stopBounds(
   return boundsOf(layout, [...focus, ...homes, ...parts.keys()], rects);
 }
 
+/**
+ * Whether the stop is about parts. A stop that only points at areas, like
+ * the zoom-out at the end, shows the parts inside them as context at their
+ * own size, so they don't cover the neighbours it names.
+ */
+function focusesPart(
+  spec: WalkthroughSpec,
+  stop: WalkthroughStop | undefined
+): boolean {
+  return (
+    stop?.focus.some((target) => spec.nodes.some(({ id }) => id === target)) ??
+    false
+  );
+}
+
 /** A part is never drawn smaller on screen than this share of its diagram size, when enlarging can help it. */
 export const READABLE_ZOOM = 0.8;
 const MAX_PART_SCALE = 16;
@@ -212,7 +227,7 @@ export function stopParts(
 ): Map<string, PlacedPart> {
   const look = { shown, focus: stop?.focus ?? [] };
   let parts = placeParts(layout, spec, look);
-  if (shown.length === 0 || pane.width <= 0 || pane.height <= 0) {
+  if (!focusesPart(spec, stop) || pane.width <= 0 || pane.height <= 0) {
     return parts;
   }
   let best = { parts, onScreen: 0 };

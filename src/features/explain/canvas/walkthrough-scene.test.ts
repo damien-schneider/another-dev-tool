@@ -190,6 +190,23 @@ describe("stopParts", () => {
     });
     expect(parts.get("send")?.scale).toBe(1);
   });
+
+  it("keeps parts at their own size on a stop that only points at areas", () => {
+    const zoomOut = walkthrough(
+      { walkthrough: "Front to back" },
+      { node: "send", in: "aa/front.tsx", label: "send()" },
+      { node: "handle", in: "zz/back.rs", label: "handle()" },
+      { edge: ["send", "handle"] },
+      { stop: "Both sides of the app", focus: ["aa", "zz"] }
+    );
+    const recap = zoomOut.stops[0];
+    const shown = stopScene(zoomOut, recap).parts;
+    const parts = stopParts(far, zoomOut, recap, shown, pane);
+
+    expect(shown).toEqual(["send", "handle"]);
+    expect(parts.get("send")?.scale).toBe(1);
+    expect(parts.get("handle")?.scale).toBe(1);
+  });
 });
 
 describe("stopScene", () => {

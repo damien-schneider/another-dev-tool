@@ -26,6 +26,7 @@ import { CodePeek } from "./code-peek";
 import { AtlasPart } from "./part-node";
 import { AtlasRegion } from "./region-node";
 import { RegionToolbar } from "./region-toolbar";
+import { SpotLabels } from "./spot-labels";
 import { NARROW_PANE, StopCard } from "./stop-card";
 import { type CanvasNode, regionId, useAtlasScene } from "./use-atlas-scene";
 import { useWalkthroughCamera } from "./use-walkthrough-camera";
@@ -246,6 +247,7 @@ function CanvasScene({
           proOptions={PRO_OPTIONS}
           zoomOnDoubleClick={false}
         >
+          <SpotLabels layout={layout} spots={drawn.spots} />
           <FlowPanel position="top-left">
             <AtlasTrail ref={trailRef} trail={trail} />
           </FlowPanel>
