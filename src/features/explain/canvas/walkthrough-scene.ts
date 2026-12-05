@@ -1,6 +1,8 @@
 import { layoutDiagram } from "../blocks/diagram/diagram-layout";
 import type { DiagramSpec } from "../blocks/diagram/diagram-spec";
-import { type AtlasLayout, boundsOf, GAP, type Rect } from "./atlas-layout";
+import { type AtlasLayout, boundsOf, type Rect } from "./atlas-layout";
+import { findSpot, heavy, keepClear, obstacleIndex } from "./part-placement";
+import { expectedZoom } from "./use-walkthrough-camera";
 import type {
   WalkthroughEdge,
   WalkthroughMark,
@@ -9,60 +11,111 @@ import type {
   WalkthroughStop,
 } from "./walkthrough-spec";
 
-/** Where one overlay part sits on the atlas, with its node position from the diagram layout. */
+/** Where one overlay part sits on the atlas, and how much it is enlarged to stay readable. */
 export interface PlacedPart {
   node: WalkthroughNode;
   rect: Rect;
+  scale: number;
 }
 
-/**
- * Places the model's parts beside the box they live in. Parts that share a
- * box are laid out together with the diagram layout, so edges between them
- * read top to bottom. Positions depend only on the walkthrough, never on the
- * stop, so a part never jumps while the reader steps through.
- */
-export function placeParts(
-  layout: AtlasLayout,
-  spec: WalkthroughSpec
-): Map<string, PlacedPart> {
-  const placed = new Map<string, PlacedPart>();
-  const groups = Map.groupBy(spec.nodes, (node) => node.in);
-  for (const [inside, nodes] of groups) {
-    const anchor = layout.boxes.get(inside);
-    if (anchor === undefined) {
-      continue;
-    }
-    const ids = new Set(nodes.map(({ id }) => id));
-    const diagram: DiagramSpec = {
-      title: null,
-      direction: "down",
-      nodes: nodes.map((node) => ({
-        id: node.id,
-        label: node.label,
-        detail: null,
-        ref: node.ref,
-        group: null,
-        kind: node.kind,
-      })),
-      edges: spec.edges
-        .filter(({ from, to }) => ids.has(from) && ids.has(to))
-        .map(({ from, to, label }) => ({ from, to, label, dashed: false })),
-    };
-    const drawn = layoutDiagram(diagram);
-    const origin = { x: anchor.x + anchor.width + GAP * 3, y: anchor.y };
-    for (const item of drawn.nodes) {
-      const node = nodes.find(({ id }) => id === item.id);
-      if (node !== undefined) {
-        placed.set(node.id, {
-          node,
-          rect: {
-            x: origin.x + item.position.x,
-            y: origin.y + item.position.y,
+function diagramOf(
+  nodes: readonly WalkthroughNode[],
+  edges: readonly WalkthroughEdge[]
+): DiagramSpec {
+  const ids = new Set(nodes.map(({ id }) => id));
+  return {
+    title: null,
+    direction: "down",
+    nodes: nodes.map((node) => ({
+      id: node.id,
+      label: node.label,
+      detail: null,
+      ref: node.ref,
+      group: null,
+      kind: node.kind,
+    })),
+    edges: edges
+      .filter(({ from, to }) => ids.has(from) && ids.has(to))
+      .map(({ from, to, label }) => ({ from, to, label, dashed: false })),
+  };
+}
+
+/** Parts that share a box, laid out together so edges between them read top to bottom. */
+function groupLayout(nodes: readonly WalkthroughNode[], spec: WalkthroughSpec) {
+  const drawn = layoutDiagram(diagramOf(nodes, spec.edges));
+  const members = drawn.nodes.flatMap((item) => {
+    const node = nodes.find(({ id }) => id === item.id);
+    return node === undefined
+      ? []
+      : [
+          {
+            node,
+            x: item.position.x,
+            y: item.position.y,
             width: item.width ?? 0,
             height: item.height ?? 0,
           },
-        });
-      }
+        ];
+  });
+  const left = Math.min(...members.map(({ x }) => x));
+  const top = Math.min(...members.map(({ y }) => y));
+  return {
+    members: members.map((member) => ({
+      ...member,
+      x: member.x - left,
+      y: member.y - top,
+    })),
+    width: Math.max(...members.map(({ x, width }) => x - left + width)),
+    height: Math.max(...members.map(({ y, height }) => y - top + height)),
+  };
+}
+
+/**
+ * Places the parts a stop draws, each group of one box near that box and
+ * clear of file cells, folder names, the stop's focus and the other parts.
+ * The same stop always gets the same places.
+ */
+export function placeParts(
+  layout: AtlasLayout,
+  spec: WalkthroughSpec,
+  look: {
+    shown?: readonly string[];
+    focus?: readonly string[];
+    scale?: number;
+  } = {}
+): Map<string, PlacedPart> {
+  const {
+    shown = spec.nodes.map(({ id }) => id),
+    focus = [],
+    scale = 1,
+  } = look;
+  const wanted = new Set(shown);
+  const nodes = spec.nodes.filter(({ id }) => wanted.has(id));
+  const homes = nodes.map((node) => node.in);
+  const avoid = keepClear(layout, [...focus, ...homes]);
+  const placed = new Map<string, PlacedPart>();
+  for (const [inside, group] of Map.groupBy(nodes, (node) => node.in)) {
+    const home = layout.boxes.get(inside);
+    if (home === undefined) {
+      continue;
+    }
+    const drawn = groupLayout(group, spec);
+    const spot = findSpot(obstacleIndex(layout), avoid, home, {
+      width: drawn.width * scale,
+      height: drawn.height * scale,
+    });
+    avoid.push(heavy(spot));
+    for (const { node, x, y, width, height } of drawn.members) {
+      placed.set(node.id, {
+        node,
+        scale,
+        rect: {
+          x: spot.x + x * scale,
+          y: spot.y + y * scale,
+          width: width * scale,
+          height: height * scale,
+        },
+      });
     }
   }
   return placed;
@@ -132,6 +185,45 @@ export function stopBounds(
   const homes = focus.flatMap((target) => homeFile(layout, parts.get(target)));
   const rects = new Map([...parts].map(([id, { rect }]) => [id, rect]));
   return boundsOf(layout, [...focus, ...homes], rects);
+}
+
+/** A part is never drawn smaller on screen than this share of its diagram size, when enlarging can help it. */
+export const READABLE_ZOOM = 0.8;
+const MAX_PART_SCALE = 16;
+
+/**
+ * The stop's parts, enlarged so they read at the zoom the stop lands at.
+ * Enlarging parts can widen the frame and zoom out further, so a few rounds
+ * settle it, keeping whichever round shows the parts largest on screen.
+ */
+export function stopParts(
+  layout: AtlasLayout,
+  spec: WalkthroughSpec,
+  stop: WalkthroughStop | undefined,
+  shown: readonly string[],
+  pane: { width: number; height: number }
+): Map<string, PlacedPart> {
+  const look = { shown, focus: stop?.focus ?? [] };
+  let parts = placeParts(layout, spec, look);
+  if (shown.length === 0 || pane.width <= 0 || pane.height <= 0) {
+    return parts;
+  }
+  let best = { parts, onScreen: 0 };
+  let scale = 1;
+  for (let round = 0; round < 4; round++) {
+    const onScreen =
+      scale * expectedZoom(stopBounds(layout, parts, stop), pane);
+    if (onScreen > best.onScreen) {
+      best = { parts, onScreen };
+    }
+    const next = Math.min(MAX_PART_SCALE, scale * (READABLE_ZOOM / onScreen));
+    if (onScreen >= READABLE_ZOOM * 0.95 || next <= scale * 1.05) {
+      break;
+    }
+    scale = next;
+    parts = placeParts(layout, spec, { ...look, scale });
+  }
+  return best.parts;
 }
 
 /**

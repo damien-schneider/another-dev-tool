@@ -142,14 +142,19 @@ function regionClass({ box, open, mark }: RegionData): string {
   );
 }
 
-export function AtlasRegion({ data }: NodeProps<RegionNode>) {
+export function AtlasRegion({ data, selected }: NodeProps<RegionNode>) {
   const { box, linked } = data;
   const isFile = box.kind === "file" || box.kind === "ghost";
   return (
     <div
-      className={regionClass(data)}
+      className={cn(
+        regionClass(data),
+        "data-[selected=true]:outline-(--primary) data-[selected=true]:outline-solid"
+      )}
       data-kind={box.kind}
       data-path={box.path}
+      data-selected={selected}
+      style={selected ? { outlineWidth: 2 / data.zoom } : undefined}
     >
       {linked ? (
         <FlowHandle

@@ -3,24 +3,38 @@ import {
   type EdgeTypes,
   type NodeTypes,
   ReactFlowProvider,
+  useViewportStore,
 } from "@xyflow/react";
-import { useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import type { Atlas } from "@/lib/explain-ipc-types";
-import { DiagramEdgePath, DiagramItem } from "../blocks/diagram/diagram-block";
+import { DiagramEdgePath } from "../blocks/diagram/diagram-block";
 import type { DiagramFlowEdge } from "../blocks/diagram/diagram-layout";
-import { layoutAtlas } from "./atlas-layout";
+import { ExplainSurfaceContext, useExplainSurface } from "../explain-surface";
+import type { CodeRef } from "../source/code-ref";
+import { boundsOf, layoutAtlas } from "./atlas-layout";
 import { AtlasMinimap } from "./atlas-minimap";
 import { AtlasTrail } from "./atlas-trail";
+import { canvasKey } from "./canvas-keys";
+import { CodePeek } from "./code-peek";
+import { AtlasPart } from "./part-node";
 import { AtlasRegion } from "./region-node";
+import { RegionToolbar } from "./region-toolbar";
 import { StopCard } from "./stop-card";
-import { type CanvasNode, useAtlasScene } from "./use-atlas-scene";
+import { type CanvasNode, regionId, useAtlasScene } from "./use-atlas-scene";
 import { useWalkthroughCamera } from "./use-walkthrough-camera";
+import { useWalkthroughPlayer } from "./use-walkthrough-player";
 import {
   marksInside,
   mergedMarks,
-  placeParts,
   stopBounds,
+  stopParts,
   stopScene,
   trailOf,
 } from "./walkthrough-scene";
@@ -31,7 +45,7 @@ import {
   withFolders,
 } from "./walkthrough-spec";
 
-const NODE_TYPES: NodeTypes = { region: AtlasRegion, item: DiagramItem };
+const NODE_TYPES: NodeTypes = { region: AtlasRegion, part: AtlasPart };
 const EDGE_TYPES: EdgeTypes = { diagram: DiagramEdgePath };
 const PRO_OPTIONS = { hideAttribution: true };
 const NO_CHANGES: ReadonlyMap<string, WalkthroughMark> = new Map();
@@ -44,6 +58,8 @@ export interface ExplainCanvasProps {
   changes?: ReadonlyMap<string, WalkthroughMark>;
   /** Deleted files to draw where they used to be. */
   ghosts?: readonly string[];
+  /** Esc with nothing else open: the view closes the canvas. */
+  onClose?: () => void;
 }
 
 function knownPaths(atlas: Atlas, ghosts: readonly string[]): Set<string> {
@@ -54,33 +70,75 @@ function knownPaths(atlas: Atlas, ghosts: readonly string[]): Set<string> {
   ]);
 }
 
+function withSelection(
+  nodes: CanvasNode[],
+  selected: string | null
+): CanvasNode[] {
+  if (selected === null) {
+    return nodes;
+  }
+  const id = regionId(selected);
+  return nodes.map((node) =>
+    node.id === id ? { ...node, selected: true } : node
+  );
+}
+
+/** What a screen reader hears as the reader moves through the walkthrough. */
+function announcement(
+  exploring: boolean,
+  index: number,
+  count: number,
+  headline: string | undefined
+): string {
+  if (exploring) {
+    return "Walkthrough finished. The map is yours to explore.";
+  }
+  return headline === undefined
+    ? ""
+    : `Stop ${index + 1} of ${count}: ${headline}`;
+}
+
 function CanvasScene({
   atlas,
   walkthrough,
   changes = NO_CHANGES,
   ghosts = NO_GHOSTS,
+  onClose,
 }: ExplainCanvasProps) {
   const layout = useMemo(() => layoutAtlas(atlas, ghosts), [atlas, ghosts]);
   const spec = useMemo(
     () => resolveTargets(walkthrough, knownPaths(atlas, ghosts)),
     [walkthrough, atlas, ghosts]
   );
-  const parts = useMemo(() => placeParts(layout, spec), [layout, spec]);
-  const [chosen, setChosen] = useState(0);
   const count = spec.stops.length;
-  const index = Math.min(chosen, Math.max(0, count - 1));
+  const player = useWalkthroughPlayer(count);
+  const { index, exploring } = player;
   const stop = spec.stops[index];
 
   const scene = useMemo(() => stopScene(spec, stop), [spec, stop]);
+  const paneWidth = useViewportStore((state) => state.width);
+  const paneHeight = useViewportStore((state) => state.height);
+  const parts = useMemo(
+    () =>
+      stopParts(layout, spec, stop, scene.parts, {
+        width: paneWidth,
+        height: paneHeight,
+      }),
+    [layout, spec, stop, scene.parts, paneWidth, paneHeight]
+  );
   const target = useMemo(
     () => stopBounds(layout, parts, stop),
     [layout, parts, stop]
   );
   const card = useRef<HTMLElement>(null);
-  const { arrived } = useWalkthroughCamera({
+  const trailRef = useRef<HTMLDivElement>(null);
+  const minimap = useRef<SVGSVGElement>(null);
+  const { arrived, frame } = useWalkthroughCamera({
     stop: index,
     bounds: target,
     card,
+    trail: trailRef,
+    minimap,
   });
   const here = arrived === index;
   const marks = useMemo(
@@ -97,44 +155,108 @@ function CanvasScene({
     marked,
   });
   const trail = useMemo(() => trailOf(spec, stop), [spec, stop]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const shown = useMemo(
+    () => withSelection(nodes, selected),
+    [nodes, selected]
+  );
+  const [peek, setPeek] = useState<CodeRef | null>(null);
+  const surface = useExplainSurface();
+  const inCanvas = useMemo(() => ({ ...surface, openRef: setPeek }), [surface]);
+
+  useEffect(() => {
+    if (card.current instanceof HTMLElement) {
+      card.current.focus();
+    }
+  }, []);
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const key = canvasKey(event);
+    if (key === null || (peek !== null && key !== "close")) {
+      return;
+    }
+    event.preventDefault();
+    if (key === "next") {
+      player.next();
+    } else if (key === "back") {
+      player.back();
+    } else if (key === "frame") {
+      frame(layout.root);
+    } else if (peek !== null) {
+      setPeek(null);
+    } else if (selected === null) {
+      onClose?.();
+    } else {
+      setSelected(null);
+    }
+  };
 
   return (
-    <div className="@container relative size-full" data-slot="explain-canvas">
-      <Flow<CanvasNode, DiagramFlowEdge>
-        aria-label="Map of the repository"
-        edges={edges}
-        edgesFocusable={false}
-        edgeTypes={EDGE_TYPES}
-        elementsSelectable={false}
-        maxZoom={2}
-        minZoom={0.02}
-        nodes={nodes}
-        nodesConnectable={false}
-        nodesDraggable={false}
-        nodesFocusable={false}
-        nodeTypes={NODE_TYPES}
-        onMoveEnd={onMoveEnd}
-        proOptions={PRO_OPTIONS}
-        zoomOnDoubleClick={false}
-      >
-        <FlowPanel position="top-left">
-          <AtlasTrail trail={trail} />
-        </FlowPanel>
-        <FlowPanel position="bottom-right">
-          <AtlasMinimap focus={target} layout={layout} />
-        </FlowPanel>
-      </Flow>
-      <StopCard
-        arrived={here}
-        count={count}
-        index={index}
-        onBack={() => setChosen(Math.max(0, index - 1))}
-        onNext={() => setChosen(Math.min(count - 1, index + 1))}
-        ref={card}
-        stop={stop}
-        title={spec.headline}
-      />
-    </div>
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: keys bubble up from the card, the map and the peek inside; the section is never a target itself
+    <section
+      aria-keyshortcuts="ArrowLeft ArrowRight F Escape"
+      aria-label="Walkthrough on the map"
+      className="@container relative size-full"
+      data-slot="explain-canvas"
+      onKeyDown={onKeyDown}
+    >
+      <ExplainSurfaceContext value={inCanvas}>
+        <Flow<CanvasNode, DiagramFlowEdge>
+          aria-label="Map of the repository"
+          edges={edges}
+          edgesFocusable={false}
+          edgeTypes={EDGE_TYPES}
+          elementsSelectable={false}
+          maxZoom={2}
+          minZoom={0.02}
+          nodes={shown}
+          nodesConnectable={false}
+          nodesDraggable={false}
+          nodesFocusable={false}
+          nodeTypes={NODE_TYPES}
+          onMoveEnd={onMoveEnd}
+          onNodeClick={(_, node) =>
+            setSelected(node.type === "region" ? node.data.box.path : null)
+          }
+          onPaneClick={() => setSelected(null)}
+          proOptions={PRO_OPTIONS}
+          zoomOnDoubleClick={false}
+        >
+          <FlowPanel position="top-left">
+            <AtlasTrail ref={trailRef} trail={trail} />
+          </FlowPanel>
+          <FlowPanel position="bottom-right">
+            <AtlasMinimap focus={target} layout={layout} ref={minimap} />
+          </FlowPanel>
+          {selected === null ? null : (
+            <RegionToolbar
+              onZoom={() => frame(boundsOf(layout, [selected]))}
+              path={selected}
+            />
+          )}
+        </Flow>
+        <StopCard
+          arrived={here}
+          count={count}
+          exploring={exploring}
+          index={index}
+          onBack={player.back}
+          onNext={player.next}
+          onReplay={player.replay}
+          ref={card}
+          stop={stop}
+          title={spec.headline}
+        />
+        <p aria-live="polite" className="sr-only" role="status">
+          {announcement(exploring, index, count, stop?.headline)}
+        </p>
+        <CodePeek
+          codeRef={peek}
+          onClose={() => setPeek(null)}
+          project={surface.project}
+        />
+      </ExplainSurfaceContext>
+    </section>
   );
 }
 

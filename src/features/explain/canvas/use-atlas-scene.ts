@@ -6,12 +6,10 @@ import {
 } from "@xyflow/react";
 import { useCallback, useMemo, useState } from "react";
 
-import type {
-  DiagramFlowEdge,
-  DiagramItemNode,
-} from "../blocks/diagram/diagram-layout";
+import type { DiagramFlowEdge } from "../blocks/diagram/diagram-layout";
 import type { AtlasLayout, Rect } from "./atlas-layout";
 import { type VisibleRegion, visibleRegions, zoomBucket } from "./atlas-view";
+import type { PartNode } from "./part-node";
 import type { RegionNode } from "./region-node";
 import type { PlacedPart, StopScene } from "./walkthrough-scene";
 import type { WalkthroughMark } from "./walkthrough-spec";
@@ -20,7 +18,7 @@ import type { WalkthroughMark } from "./walkthrough-spec";
 const EDGE_LAYER = 2000;
 const PART_LAYER = 3000;
 
-export type CanvasNode = RegionNode | DiagramItemNode;
+export type CanvasNode = RegionNode | PartNode;
 
 export const regionId = (path: string) => `atlas:${path}`;
 export const partId = (id: string) => `part:${id}`;
@@ -75,17 +73,17 @@ function regionNodes(
 function partNodes(
   parts: ReadonlyMap<string, PlacedPart>,
   shown: readonly string[]
-): DiagramItemNode[] {
+): PartNode[] {
   return shown.flatMap((id) => {
     const part = parts.get(id);
     if (part === undefined) {
       return [];
     }
-    const { node, rect } = part;
+    const { node, rect, scale } = part;
     return [
       {
         id: partId(id),
-        type: "item",
+        type: "part",
         position: { x: rect.x, y: rect.y },
         width: rect.width,
         height: rect.height,
@@ -98,6 +96,7 @@ function partNodes(
           kind: node.kind,
           targetPosition: Position.Top,
           sourcePosition: Position.Bottom,
+          scale,
         },
       },
     ];

@@ -168,6 +168,21 @@ describe("headerFor", () => {
   it("keeps the root's header fixed so top-level areas never move down", () => {
     expect(layoutAtlas(atlasOf(many("src", 5000))).root.header).toBe(HEADER);
   });
+
+  it("moves every child of a folder down when its header steps up, earlier ones included", () => {
+    const before = ["aa/x.ts", "app/a/one.ts", ...many("app/z", 62)];
+    const old = layoutAtlas(atlasOf(before));
+    const grown = layoutAtlas(atlasOf([...before, "app/z/extra.ts"]));
+
+    expect(box(old, "app").header).toBe(32);
+    expect(box(grown, "app").header).toBe(64);
+    const inApp = (layout: AtlasLayout) => ({
+      x: box(layout, "app/a").x - box(layout, "app").x,
+      y: box(layout, "app/a").y - box(layout, "app").y,
+    });
+    expect(inApp(grown)).toEqual({ x: inApp(old).x, y: inApp(old).y + 32 });
+    expect(boxesUnder(grown, "aa")).toEqual(boxesUnder(old, "aa"));
+  });
 });
 
 describe("boundsOf", () => {

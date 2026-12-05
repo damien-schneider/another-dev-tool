@@ -36,7 +36,8 @@ function sourceWindow(text: string, codeRef: CodeRef) {
   };
 }
 
-function SourceBody({
+/** The file behind a code ref, scrolled to its lines and highlighting them. */
+export function SourceBody({
   project,
   codeRef,
 }: {
@@ -94,9 +95,11 @@ function SourceBody({
           </Text>
         </div>
       ) : null}
+      {/* Without copy, a headerless Code has no floating frame, so the content stays bounded and scrolls. */}
       <Code
         chrome="embedded"
         className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]"
+        copy={false}
       >
         <CodeContent
           aria-label={codeRef.path}

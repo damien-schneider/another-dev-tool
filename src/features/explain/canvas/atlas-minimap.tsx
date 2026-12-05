@@ -1,5 +1,5 @@
 import { useViewportStore } from "@xyflow/react";
-import { useMemo } from "react";
+import { type Ref, useMemo } from "react";
 
 import type { AtlasLayout, Rect } from "./atlas-layout";
 
@@ -15,9 +15,11 @@ const MAX_BOXES = 400;
 export function AtlasMinimap({
   layout,
   focus,
+  ref,
 }: {
   layout: AtlasLayout;
   focus: Rect;
+  ref?: Ref<SVGSVGElement>;
 }) {
   const { root } = layout;
   const scale = Math.min(MAP_WIDTH / root.width, MAX_HEIGHT / root.height);
@@ -55,7 +57,9 @@ export function AtlasMinimap({
     <svg
       aria-hidden="true"
       className="bg-card border-border block rounded-md border shadow-sm"
+      data-slot="atlas-minimap"
       height={height}
+      ref={ref}
       viewBox={`0 0 ${width} ${height}`}
       width={width}
     >

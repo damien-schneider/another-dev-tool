@@ -46,7 +46,7 @@ import {
   type DiagramClusterNode,
   type DiagramFlowEdge,
   type DiagramFlowNode,
-  type DiagramItemNode,
+  type DiagramItemData,
   type DiagramLayout,
   inlineHeight,
   readableLayout,
@@ -75,7 +75,7 @@ const HIDDEN_HANDLE: FlowHandleProps["style"] = {
   "--cui-flow-handle-border-width": "0px",
 };
 
-export function DiagramItem({ data }: NodeProps<DiagramItemNode>) {
+export function DiagramItem({ data }: { data: DiagramItemData }) {
   const { openRef } = useExplainSurface();
   const Icon = KIND_ICONS[data.kind];
   const { codeRef } = data;

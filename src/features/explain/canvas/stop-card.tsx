@@ -2,6 +2,7 @@ import { Button } from "@ctrl-ui/react/ui/button";
 import { Heading, Text } from "@ctrl-ui/react/ui/typography";
 import type { Ref } from "react";
 
+import { RenderedBlock } from "../blocks/explain-block";
 import type { WalkthroughStop } from "./walkthrough-spec";
 
 export interface StopCardProps {
@@ -12,29 +13,53 @@ export interface StopCardProps {
   count: number;
   /** False while the camera is still flying: the content waits for it. */
   arrived: boolean;
+  /** After the last stop the card folds into a bar and the map is the reader's. */
+  exploring: boolean;
   onBack: () => void;
   onNext: () => void;
+  onReplay: () => void;
+}
+
+const DOCK =
+  "bg-card border-border absolute bottom-4 left-4 z-10 flex w-[min(28rem,calc(100%-2rem))] rounded-lg border shadow-md outline-none @max-[720px]:right-4 @max-[720px]:w-auto";
+
+function ExploreBar({
+  ref,
+  onReplay,
+}: Pick<StopCardProps, "ref" | "onReplay">) {
+  return (
+    <section
+      aria-label="Walkthrough"
+      className={`${DOCK} items-center justify-between gap-3 px-4 py-2.5`}
+      ref={ref}
+      tabIndex={-1}
+    >
+      <Text size="caption" tone="muted">
+        Select any area to zoom in or ask about it.
+      </Text>
+      <Button onClick={onReplay} size="sm" variant="ghost">
+        Replay
+      </Button>
+    </section>
+  );
 }
 
 /** The claim for one stop, docked where it never hides what the camera frames. */
-export function StopCard({
-  ref,
-  title,
-  stop,
-  index,
-  count,
-  arrived,
-  onBack,
-  onNext,
-}: StopCardProps) {
+export function StopCard(props: StopCardProps) {
+  const { ref, title, stop, index, count, arrived, exploring } = props;
+  if (exploring) {
+    return <ExploreBar onReplay={props.onReplay} ref={ref} />;
+  }
+  const last = index === count - 1;
   return (
     <section
       aria-label="Walkthrough stop"
-      className="bg-card border-border absolute bottom-4 left-4 z-10 flex w-[min(28rem,calc(100%-2rem))] flex-col gap-3 rounded-lg border p-4 shadow-md @max-[720px]:right-4 @max-[720px]:w-auto"
+      className={`${DOCK} flex-col gap-3 p-4`}
       ref={ref}
+      tabIndex={-1}
     >
       <div
-        className="flex flex-col gap-1.5 transition-opacity duration-200 data-[arrived=false]:opacity-0 motion-reduce:transition-none"
+        className="flex min-h-0 flex-col gap-1.5 transition-opacity duration-200 data-[arrived=false]:opacity-0 motion-reduce:transition-none"
         data-arrived={arrived}
       >
         {title ? (
@@ -51,12 +76,17 @@ export function StopCard({
           {stop?.headline ?? "This walkthrough has no stops yet."}
         </Heading>
         {stop?.say ? <Text className="text-pretty">{stop.say}</Text> : null}
+        {stop?.show ? (
+          <div className="mt-1.5 max-h-[min(45vh,24rem)] overflow-y-auto">
+            <RenderedBlock block={stop.show} />
+          </div>
+        ) : null}
       </div>
       {count > 0 ? (
         <div className="flex items-center justify-between gap-2">
           <Button
             disabled={index === 0}
-            onClick={onBack}
+            onClick={props.onBack}
             size="sm"
             variant="ghost"
           >
@@ -65,13 +95,8 @@ export function StopCard({
           <Text numeric size="caption" tone="muted">
             {`${index + 1} of ${count}`}
           </Text>
-          <Button
-            disabled={index === count - 1}
-            onClick={onNext}
-            size="sm"
-            variant="solid"
-          >
-            Next
+          <Button onClick={props.onNext} size="sm" variant="solid">
+            {last ? "Explore" : "Next"}
           </Button>
         </div>
       ) : null}
