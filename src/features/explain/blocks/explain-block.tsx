@@ -4,11 +4,13 @@ import { Skeleton } from "@ctrl-ui/react/ui/skeleton";
 import { Text } from "@ctrl-ui/react/ui/typography";
 import { type ReactNode, useMemo } from "react";
 
-import { type BlockKind, type ParsedBlock, parseBlock } from "./block-specs";
+import type { BlockKind, ParsedBlock } from "./block-specs";
 import { ChartBlock } from "./chart-block";
+import { CompareBlock } from "./compare-block";
 import { DiagramBlock } from "./diagram/diagram-block";
 import { ExcerptBlock } from "./excerpt-block";
 import { FilesBlock } from "./files-block";
+import { parseBlock } from "./parse-block";
 import { SequenceBlock } from "./sequence-block";
 import { StatsBlock } from "./stats-block";
 import { StepsBlock } from "./steps-block";
@@ -21,6 +23,8 @@ const PENDING_LABELS: Record<BlockKind, string> = {
   excerpt: "Pulling up the code…",
   stats: "Counting…",
   sequence: "Lining up who talks to whom…",
+  compare: "Comparing before and after…",
+  walkthrough: "Planning the walkthrough…",
 };
 
 function BlockFrame({
@@ -53,7 +57,7 @@ function BlockFrame({
   );
 }
 
-function RenderedBlock({ block }: { block: ParsedBlock }) {
+export function RenderedBlock({ block }: { block: ParsedBlock }) {
   switch (block.kind) {
     case "diagram":
       return (
@@ -95,6 +99,12 @@ function RenderedBlock({ block }: { block: ParsedBlock }) {
       return (
         <BlockFrame title={block.spec.title}>
           <SequenceBlock spec={block.spec} />
+        </BlockFrame>
+      );
+    case "compare":
+      return (
+        <BlockFrame flush title={block.spec.title}>
+          <CompareBlock spec={block.spec} />
         </BlockFrame>
       );
     default:

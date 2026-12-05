@@ -213,4 +213,35 @@ describe("ExplainBlock", () => {
 
     expect(screen.getByText('{ "runId": 7 }')).toBeInTheDocument();
   });
+
+  it("lays out a before and after as one row per case", () => {
+    render(
+      <Surface>
+        <ExplainBlock
+          kind="compare"
+          source={JSON.stringify({
+            title: "The attribution line names a real account",
+            rows: [
+              { case: "Team member", before: "@First Last", after: "@octocat" },
+              { case: "API key", before: "@user_01KN", after: "(no line)" },
+            ],
+          })}
+          streaming={false}
+        />
+      </Surface>
+    );
+
+    const table = screen.getByRole("table");
+    const rows = [...table.querySelectorAll("tr")].map((row) =>
+      [...row.querySelectorAll("th, td")].map((cell) => cell.textContent)
+    );
+    expect(rows).toEqual([
+      ["Case", "Before", "After"],
+      ["Team member", "@First Last", "@octocat"],
+      ["API key", "@user_01KN", "(no line)"],
+    ]);
+    expect(
+      screen.getByText("The attribution line names a real account")
+    ).toBeInTheDocument();
+  });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import explainerPrompt from "../../../../src-tauri/src/explain/prompts/system.md?raw";
-import { blockKind, parseBlock } from "./block-specs";
+import { blockKind } from "./block-specs";
+import { parseBlock } from "./parse-block";
 
 const FENCE = /```(\w+)\n([\s\S]*?)\n```/g;
 
@@ -312,5 +313,72 @@ describe("parseBlock", () => {
         })
       )
     ).toBeNull();
+  });
+});
+
+describe("compare blocks", () => {
+  it("keeps rows that name a case, a before and an after", () => {
+    const block = parseBlock(
+      "compare",
+      JSON.stringify({
+        title: "What the attribution line says",
+        rows: [
+          { case: "Team member", before: "@First Last", after: "@octocat" },
+          { case: "Missing after", before: "@user_01KN" },
+          {
+            case: "Automation",
+            before: "@factory-project:c419",
+            after: "Mastra Factory",
+          },
+        ],
+      })
+    );
+
+    expect(block).toEqual({
+      kind: "compare",
+      spec: {
+        title: "What the attribution line says",
+        rows: [
+          { case: "Team member", before: "@First Last", after: "@octocat" },
+          {
+            case: "Automation",
+            before: "@factory-project:c419",
+            after: "Mastra Factory",
+          },
+        ],
+      },
+    });
+  });
+
+  it("keeps at most eight rows and rejects a table with none", () => {
+    const rows = Array.from({ length: 11 }, (_, index) => ({
+      case: `Case ${index}`,
+      before: "a",
+      after: "b",
+    }));
+    const block = parseBlock("compare", JSON.stringify({ rows }));
+
+    expect(block?.kind === "compare" && block.spec.rows).toHaveLength(8);
+    expect(parseBlock("compare", JSON.stringify({ rows: [] }))).toBeNull();
+  });
+});
+
+describe("walkthrough blocks", () => {
+  it("reads JSON Lines, which are never one JSON value", () => {
+    const source = [
+      '{"walkthrough": "Saving goes through one queue"}',
+      '{"stop": "The button only enqueues", "say": "It returns at once.", "focus": ["src/save.ts"]}',
+    ].join("\n");
+
+    const block = parseBlock("walkthrough", source);
+
+    expect(block?.kind).toBe("walkthrough");
+    expect(block?.kind === "walkthrough" && block.spec.stops[0]?.headline).toBe(
+      "The button only enqueues"
+    );
+  });
+
+  it("is still pending until a header or a stop line completes", () => {
+    expect(parseBlock("walkthrough", '{"walkthrough": "Sav')).toBeNull();
   });
 });

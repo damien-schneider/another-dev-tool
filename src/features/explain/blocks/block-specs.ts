@@ -1,6 +1,8 @@
+import type { WalkthroughSpec } from "../canvas/walkthrough-spec";
 import type { CodeRef } from "../source/code-ref";
+import { type CompareSpec, parseCompare } from "./compare-spec";
 import { type DiagramSpec, parseDiagram } from "./diagram/diagram-spec";
-import { flag, json, number, oneOf, records, ref, text } from "./json-fields";
+import { flag, number, oneOf, records, ref, text } from "./json-fields";
 import { parseSequence, type SequenceSpec } from "./sequence-spec";
 
 export type BlockKind =
@@ -10,7 +12,12 @@ export type BlockKind =
   | "steps"
   | "excerpt"
   | "stats"
-  | "sequence";
+  | "sequence"
+  | "compare"
+  | "walkthrough";
+
+/** Kinds written as one JSON object. A walkthrough is JSON Lines instead. */
+export type JsonBlockKind = Exclude<BlockKind, "walkthrough">;
 
 const BLOCK_KINDS: readonly BlockKind[] = [
   "diagram",
@@ -20,6 +27,8 @@ const BLOCK_KINDS: readonly BlockKind[] = [
   "excerpt",
   "stats",
   "sequence",
+  "compare",
+  "walkthrough",
 ];
 
 const LINE_RANGE = /^(\d+)(?:\s*[-–]\s*(\d+))?$/;
@@ -101,14 +110,19 @@ export interface StatsSpec {
   items: StatSpec[];
 }
 
-export type ParsedBlock =
+export type ParsedJsonBlock =
   | { kind: "diagram"; spec: DiagramSpec }
   | { kind: "chart"; spec: ChartSpec }
   | { kind: "files"; spec: FilesSpec }
   | { kind: "steps"; spec: StepsSpec }
   | { kind: "excerpt"; spec: ExcerptSpec }
   | { kind: "stats"; spec: StatsSpec }
-  | { kind: "sequence"; spec: SequenceSpec };
+  | { kind: "sequence"; spec: SequenceSpec }
+  | { kind: "compare"; spec: CompareSpec };
+
+export type ParsedBlock =
+  | ParsedJsonBlock
+  | { kind: "walkthrough"; spec: WalkthroughSpec };
 
 export function blockKind(language: string | undefined): BlockKind | null {
   const name = language?.trim().toLowerCase();
@@ -283,18 +297,15 @@ function parseStats(input: object): StatsSpec | null {
   return items.length === 0 ? null : { title: text(input, "title"), items };
 }
 
-function block<K extends BlockKind, S>(kind: K, spec: S | null) {
+function block<K extends JsonBlockKind, S>(kind: K, spec: S | null) {
   return spec === null ? null : { kind, spec };
 }
 
-export function parseBlock(
-  kind: BlockKind,
-  source: string
-): ParsedBlock | null {
-  const input = json(source);
-  if (input === null) {
-    return null;
-  }
+/** Reads an already parsed JSON object as a block of `kind`. */
+export function parseShow(
+  kind: JsonBlockKind,
+  input: object
+): ParsedJsonBlock | null {
   switch (kind) {
     case "diagram":
       return block(kind, parseDiagram(input));
@@ -310,6 +321,8 @@ export function parseBlock(
       return block(kind, parseStats(input));
     case "sequence":
       return block(kind, parseSequence(input));
+    case "compare":
+      return block(kind, parseCompare(input));
     default:
       return null;
   }
