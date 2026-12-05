@@ -246,4 +246,32 @@ mod tests {
         let dirs: Vec<&str> = found.collapsed.iter().map(|c| c.dir.as_str()).collect();
         assert_eq!(dirs, vec!["a", "z"]);
     }
+
+    /// The real command on this checkout. Run it with
+    /// `cargo test -- --ignored atlas_on_this_repo --nocapture`.
+    #[test]
+    #[ignore = "reads the working tree of this repository"]
+    fn atlas_on_this_repo() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let started = std::time::Instant::now();
+
+        let found =
+            crate::commands::explain::explain_atlas(root.to_string_lossy().into_owned()).unwrap();
+
+        let took = started.elapsed();
+        let bytes: u64 = found.files.iter().map(|file| file.bytes).sum();
+        println!(
+            "atlas: {} files, {} collapsed, {bytes} bytes in {took:?}",
+            found.files.len(),
+            found.collapsed.len()
+        );
+        assert!(found
+            .files
+            .iter()
+            .any(|file| file.path == "src-tauri/src/explain/atlas.rs"));
+        assert!(found
+            .files
+            .windows(2)
+            .all(|pair| pair[0].path < pair[1].path));
+    }
 }
