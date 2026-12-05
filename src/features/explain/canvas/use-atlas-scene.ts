@@ -42,6 +42,7 @@ function regionNodes(
     marked: ReadonlyMap<string, number>;
     zoom: number;
     linked: ReadonlySet<string>;
+    spots: ReadonlySet<string>;
   }
 ): RegionNode[] {
   return regions.map(({ box, open }) => {
@@ -65,6 +66,7 @@ function regionNodes(
         marked: look.marked.get(box.path) ?? 0,
         zoom: look.zoom,
         linked: look.linked.has(box.path),
+        spot: look.spots.has(box.path),
       },
     };
   });
@@ -175,13 +177,24 @@ export function useAtlasScene({
     [scene.edges, tethers]
   );
 
+  const spots = useMemo(() => new Set(scene.spots), [scene.spots]);
   const nodes = useMemo((): CanvasNode[] => {
-    const look = { marks, marked, zoom, linked: edgeEnds };
+    const look = { marks, marked, zoom, linked: edgeEnds, spots };
     return [
       ...regionNodes(regions, layout, look),
       ...partNodes(parts, scene.parts),
     ];
-  }, [regions, layout, marks, marked, zoom, edgeEnds, parts, scene.parts]);
+  }, [
+    regions,
+    layout,
+    marks,
+    marked,
+    zoom,
+    edgeEnds,
+    spots,
+    parts,
+    scene.parts,
+  ]);
 
   const edges = useMemo((): DiagramFlowEdge[] => {
     const drawn = new Set(nodes.map(({ id }) => id));

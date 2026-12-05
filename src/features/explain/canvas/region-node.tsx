@@ -1,6 +1,11 @@
 import { cn } from "@ctrl-ui/react/lib/cn";
 import { FlowHandle, type FlowHandleProps } from "@ctrl-ui/react/ui/flow";
-import { type Node, type NodeProps, Position } from "@xyflow/react";
+import {
+  type Node,
+  type NodeProps,
+  Position,
+  useViewportStore,
+} from "@xyflow/react";
 
 import type { AtlasBox } from "./atlas-layout";
 import type { WalkthroughMark } from "./walkthrough-spec";
@@ -16,6 +21,8 @@ export interface RegionData extends Record<string, unknown> {
   zoom: number;
   /** Whether an edge ends here and needs handles. */
   linked: boolean;
+  /** Whether the stop points here, so it stays findable however far out the camera is. */
+  spot: boolean;
 }
 
 export type RegionNode = Node<RegionData, "region">;
@@ -142,37 +149,73 @@ function regionClass({ box, open, mark }: RegionData): string {
   );
 }
 
-export function AtlasRegion({ data, selected }: NodeProps<RegionNode>) {
-  const { box, linked } = data;
-  const isFile = box.kind === "file" || box.kind === "ghost";
+/** Screen pixels of the ring around a spot, and of the gap between ring and box. */
+const SPOT_RING = 3;
+const SPOT_GAP = 3;
+
+/**
+ * A ring around the box the stop points at, and its name above it, drawn at
+ * the same size on screen at any zoom. It reads the exact zoom rather than
+ * the bucket, and only a stop's few spots do.
+ */
+function Spot({ box, labelled }: { box: AtlasBox; labelled: boolean }) {
+  const zoom = useViewportStore((state) => state.transform[2]);
+  const inset = -(SPOT_RING + SPOT_GAP) / zoom;
   return (
     <div
-      className={cn(
-        regionClass(data),
-        "data-[selected=true]:outline-(--primary) data-[selected=true]:outline-solid"
-      )}
-      data-kind={box.kind}
-      data-path={box.path}
-      data-selected={selected}
-      style={selected ? { outlineWidth: 2 / data.zoom } : undefined}
+      aria-hidden
+      className="pointer-events-none absolute rounded-md border-solid border-(--primary)"
+      data-slot="atlas-spot"
+      style={{ inset, borderWidth: SPOT_RING / zoom }}
     >
-      {linked ? (
-        <FlowHandle
-          isConnectable={false}
-          position={Position.Left}
-          style={HIDDEN_HANDLE}
-          type="target"
-        />
-      ) : null}
-      {isFile ? <FileLabel data={data} /> : <FolderLabel data={data} />}
-      {linked ? (
-        <FlowHandle
-          isConnectable={false}
-          position={Position.Right}
-          style={HIDDEN_HANDLE}
-          type="source"
-        />
+      {labelled ? (
+        <span
+          className="bg-primary text-primary-foreground absolute bottom-full left-0 mb-1 origin-bottom-left rounded-sm px-1.5 py-0.5 font-mono text-xs whitespace-nowrap"
+          style={{ transform: `scale(${1 / zoom})` }}
+        >
+          {box.name}
+        </span>
       ) : null}
     </div>
+  );
+}
+
+export function AtlasRegion({ data, selected }: NodeProps<RegionNode>) {
+  const { box, linked, spot } = data;
+  const isFile = box.kind === "file" || box.kind === "ghost";
+  // Files lose their names when zoomed out, so a spotted file carries its own.
+  const labelled = isFile && data.zoom < FILE_TEXT_ZOOM;
+  return (
+    <>
+      {spot ? <Spot box={box} labelled={labelled} /> : null}
+      <div
+        className={cn(
+          regionClass(data),
+          "data-[selected=true]:outline-(--primary) data-[selected=true]:outline-solid"
+        )}
+        data-kind={box.kind}
+        data-path={box.path}
+        data-selected={selected}
+        style={selected ? { outlineWidth: 2 / data.zoom } : undefined}
+      >
+        {linked ? (
+          <FlowHandle
+            isConnectable={false}
+            position={Position.Left}
+            style={HIDDEN_HANDLE}
+            type="target"
+          />
+        ) : null}
+        {isFile ? <FileLabel data={data} /> : <FolderLabel data={data} />}
+        {linked ? (
+          <FlowHandle
+            isConnectable={false}
+            position={Position.Right}
+            style={HIDDEN_HANDLE}
+            type="source"
+          />
+        ) : null}
+      </div>
+    </>
   );
 }

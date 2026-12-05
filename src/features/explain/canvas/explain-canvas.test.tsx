@@ -175,6 +175,13 @@ describe("ExplainCanvas", () => {
     expect(
       container.querySelector('.react-flow__node[data-id="atlas:src/app.tsx"]')
     ).not.toBeNull();
+    // The file the focused part lives in is ringed, the file it links from is not.
+    const spotted = (path: string) =>
+      container.querySelector(
+        `.react-flow__node[data-id="atlas:${path}"] [data-slot="atlas-spot"]`
+      );
+    expect(spotted("src/save/queue.ts")).not.toBeNull();
+    expect(spotted("src/app.tsx")).toBeNull();
   });
 
   it("frames the whole repository when a walkthrough has no stops", () => {
@@ -214,6 +221,20 @@ describe("moving through a walkthrough", () => {
     expect(headline()).toBe("The writer touches disk");
     fireEvent.keyDown(card(), { key: "ArrowLeft" });
     expect(headline()).toBe("The queue owns timing");
+  });
+
+  it("keeps the keys working when the focused control leaves with its stop", async () => {
+    renderCanvas({ walkthrough: tour });
+    const open = await within(card()).findByRole("button", { name: "Open" });
+    open.focus();
+
+    fireEvent.keyDown(open, { key: "ArrowRight" });
+    expect(open.isConnected).toBe(false);
+    expect(card().contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "ArrowRight",
+    });
+    expect(headline()).toBe("The app only enqueues");
   });
 
   it("hands the map over after the last stop, and Replay starts again", () => {

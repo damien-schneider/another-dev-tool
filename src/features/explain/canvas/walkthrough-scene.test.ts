@@ -198,7 +198,15 @@ describe("stopScene", () => {
       parts: ["enqueue"],
       edges: [{ from: "src/app.tsx", to: "enqueue", label: "on save" }],
       paths: ["src/app.tsx", "src/save/queue.ts"],
+      spots: ["src/app.tsx"],
     });
+  });
+
+  it("spots the focused paths and the files the focused parts live in", () => {
+    expect(stopScene(spec, spec.stops[1]).spots).toEqual(["src/save"]);
+    expect(stopScene(spec, spec.stops[2]).spots).toEqual([
+      "src/save/writer.ts",
+    ]);
   });
 
   it("counts parts that live under a focused folder as touching it", () => {
@@ -223,6 +231,7 @@ describe("stopScene", () => {
       parts: [],
       edges: [],
       paths: [],
+      spots: [],
     });
   });
 });

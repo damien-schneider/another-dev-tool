@@ -131,6 +131,8 @@ export interface StopScene {
   edges: WalkthroughEdge[];
   /** Atlas paths the stop must keep drawn: its focus, its edges' ends, and the homes of its parts. */
   paths: string[];
+  /** Where the reader should look: the focused paths and the homes of the focused parts, outlined at any zoom. */
+  spots: string[];
 }
 
 export function stopScene(
@@ -138,7 +140,7 @@ export function stopScene(
   stop: WalkthroughStop | undefined
 ): StopScene {
   if (stop === undefined) {
-    return { parts: [], edges: [], paths: [] };
+    return { parts: [], edges: [], paths: [], spots: [] };
   }
   const byId = new Map(spec.nodes.map((node) => [node.id, node]));
   const focus = new Set(stop.focus);
@@ -166,6 +168,9 @@ export function stopScene(
     paths: [
       ...new Set([...targets.filter((target) => !byId.has(target)), ...homes]),
     ],
+    spots: [
+      ...new Set(stop.focus.map((target) => byId.get(target)?.in ?? target)),
+    ].filter((path) => path !== ""),
   };
 }
 
@@ -289,5 +294,5 @@ export function pathTrail(path: string): string[] {
  * every area can be seen and selected. Its open folders stay open.
  */
 export function exploreScene(scene: StopScene): StopScene {
-  return { parts: [], edges: [], paths: scene.paths };
+  return { parts: [], edges: [], paths: scene.paths, spots: [] };
 }

@@ -185,6 +185,14 @@ function CanvasScene({
     }
   }, []);
 
+  useEffect(() => {
+    // A control focused in the card can leave with its stop, dropping focus
+    // to the page, where the canvas keys no longer reach.
+    if (document.activeElement === document.body) {
+      card.current?.focus();
+    }
+  }, [index, exploring]);
+
   const onKeyDown = (event: KeyboardEvent) => {
     const key = canvasKey(event);
     if (key === null || (peek !== null && key !== "close")) {
