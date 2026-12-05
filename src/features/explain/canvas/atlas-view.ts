@@ -73,22 +73,29 @@ function addOverview(regions: Regions, viewport: Rect) {
   for (const box of queue) {
     if (intersects(box, viewport) && box.depth <= 2) {
       regions.add(box);
-      queue.push(...regions.children(box));
+      for (const child of regions.children(box)) {
+        queue.push(child);
+      }
     }
   }
 }
 
-/** The focus, its children, and its siblings, so an opened folder never shows a lone file. */
+const knownBoxes = (regions: Regions, focus: readonly string[]) =>
+  focus.flatMap((path) => regions.layout.boxes.get(path) ?? []);
+
+/** The focus itself, with its ancestors, before anything else can fill the cap. */
 function addFocus(regions: Regions, focus: readonly string[]) {
+  for (const box of knownBoxes(regions, focus)) {
+    regions.add(box);
+  }
+}
+
+/** The focus's children and siblings, so an opened folder never shows a lone file. */
+function addFocusNeighbours(regions: Regions, focus: readonly string[]) {
   const { boxes } = regions.layout;
-  for (const path of focus) {
-    const box = boxes.get(path);
-    if (box === undefined) {
-      continue;
-    }
+  for (const box of knownBoxes(regions, focus)) {
     const parent = box.parent === null ? undefined : boxes.get(box.parent);
     const near = [
-      box,
       ...regions.children(box),
       ...(parent ? regions.children(parent) : []),
     ];
@@ -114,16 +121,17 @@ function addOpened(regions: Regions, viewport: Rect, zoom: number) {
         .filter((child) => intersects(child, viewport));
       for (const child of inView) {
         regions.add(child);
+        queue.push(child);
       }
-      queue.push(...inView);
     }
   }
 }
 
 /**
- * The boxes worth drawing: the top two levels in view, the focus with its
- * ancestors, children and siblings, then whatever opens at this zoom. Capped, so a
- * repository of any size stays drawable.
+ * The boxes worth drawing: the focus with its ancestors, the top two levels
+ * in view, the focus's children and siblings, then whatever opens at this
+ * zoom. Capped, so a repository of any size stays drawable, and the focus
+ * comes first so the cap never drops it.
  */
 export function visibleRegions(
   layout: AtlasLayout,
@@ -132,8 +140,9 @@ export function visibleRegions(
   focus: readonly string[]
 ): VisibleRegion[] {
   const regions = new Regions(layout);
-  addOverview(regions, viewport);
   addFocus(regions, focus);
+  addOverview(regions, viewport);
+  addFocusNeighbours(regions, focus);
   addOpened(regions, viewport, zoom);
   return [...regions.shown.values()].map((box) => ({
     box,

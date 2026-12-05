@@ -53,9 +53,11 @@ export function WalkthroughMap({
         <Text size="caption" tone="muted">
           {`Couldn't map the repository: ${state.message}`}
         </Text>
-        <Button onClick={retry} size="sm" variant="surface">
-          Retry
-        </Button>
+        {state.retryable ? (
+          <Button onClick={retry} size="sm" variant="surface">
+            Retry
+          </Button>
+        ) : null}
       </div>
     );
   }
@@ -64,6 +66,7 @@ export function WalkthroughMap({
       atlas={state.atlas}
       changes={changes}
       ghosts={ghosts}
+      key={source}
       onClose={onClose}
       walkthrough={walkthrough}
     />

@@ -6,7 +6,7 @@ import { explainAtlas, toIpcError } from "@/lib/ipc";
 export type AtlasState =
   | { status: "loading" }
   | { status: "ready"; atlas: Atlas }
-  | { status: "failed"; message: string };
+  | { status: "failed"; message: string; retryable: boolean };
 
 const LOADING: AtlasState = { status: "loading" };
 
@@ -35,9 +35,14 @@ export function useAtlas(project: string): {
       },
       (error: unknown) => {
         if (active) {
+          const { message, code } = toIpcError(error);
           setLoaded({
             key,
-            state: { status: "failed", message: toIpcError(error).message },
+            state: {
+              status: "failed",
+              message,
+              retryable: code !== "not_found",
+            },
           });
         }
       }

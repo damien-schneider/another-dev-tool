@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::git;
 
 /// Past this many entries the canvas would lay out more than it can draw.
@@ -34,7 +34,8 @@ pub struct Atlas {
 
 /// Every file of the project, so the app can draw one stable map of it.
 pub fn atlas(project: &Path, cap: usize) -> AppResult<Atlas> {
-    let mut files: Vec<AtlasFile> = git::project_files(project)?
+    let mut files: Vec<AtlasFile> = git::project_files(project)
+        .map_err(not_a_repository)?
         .into_iter()
         .map(|path| {
             let bytes = std::fs::symlink_metadata(project.join(&path))
@@ -45,6 +46,18 @@ pub fn atlas(project: &Path, cap: usize) -> AppResult<Atlas> {
         .collect();
     files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(fit(files, cap))
+}
+
+/// The map is drawn from git's file list, so a plain folder has none to draw.
+fn not_a_repository(error: AppError) -> AppError {
+    match error {
+        AppError::Internal(message) if message.contains("not a git repository") => {
+            AppError::NotFound(
+                "This folder isn't a git repository, so there is no map of it.".into(),
+            )
+        }
+        other => other,
+    }
 }
 
 fn dir_depth(path: &str) -> usize {
@@ -141,6 +154,16 @@ mod tests {
             write(dir.path(), path, "x");
         }
         dir
+    }
+
+    #[test]
+    fn says_a_plain_folder_has_no_map() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "notes.md", "x");
+
+        let error = atlas(dir.path(), MAX_ENTRIES).unwrap_err();
+
+        assert!(matches!(error, AppError::NotFound(_)), "{error:?}");
     }
 
     #[test]

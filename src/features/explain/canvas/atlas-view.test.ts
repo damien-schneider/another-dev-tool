@@ -24,6 +24,20 @@ describe("visibleRegions", () => {
     expect(regions.length).toBeGreaterThan(100);
   });
 
+  it("keeps the focus when the overview alone would fill the cap", () => {
+    const layout = layoutOf([
+      ...Array.from({ length: MAX_REGIONS + 500 }, (_, i) => `a/f${i}.ts`),
+      "z/target.ts",
+    ]);
+
+    const regions = visibleRegions(layout, layout.root, 0.02, ["z/target.ts"]);
+
+    expect(regions.length).toBeLessThanOrEqual(MAX_REGIONS);
+    expect(shownPaths(regions)).toEqual(
+      expect.arrayContaining(["", "z", "z/target.ts"])
+    );
+  });
+
   it("leaves out boxes outside the viewport", () => {
     const layout = layoutOf([
       ...Array.from({ length: 6 }, (_, i) => `left/deep/f${i}.ts`),
