@@ -75,7 +75,7 @@ const HIDDEN_HANDLE: FlowHandleProps["style"] = {
   "--cui-flow-handle-border-width": "0px",
 };
 
-function DiagramItem({ data }: NodeProps<DiagramItemNode>) {
+export function DiagramItem({ data }: NodeProps<DiagramItemNode>) {
   const { openRef } = useExplainSurface();
   const Icon = KIND_ICONS[data.kind];
   const { codeRef } = data;
@@ -140,7 +140,7 @@ function DiagramCluster({ data }: NodeProps<DiagramClusterNode>) {
   );
 }
 
-function DiagramEdgePath({
+export function DiagramEdgePath({
   id,
   data,
   markerEnd,

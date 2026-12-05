@@ -22,6 +22,8 @@ export interface AtlasBox extends Rect {
   kind: AtlasBoxKind;
   parent: string | null;
   depth: number;
+  /** Height of a folder's name strip; 0 for files. */
+  header: number;
   /** Paths of the direct children, in layout order. */
   children: string[];
   /** Direct children, or the files folded into a collapsed folder. */
@@ -38,6 +40,9 @@ interface TreeNode {
   name: string;
   kind: AtlasBoxKind;
   folded: number;
+  /** Files under it, filled by `measure`. */
+  files: number;
+  header: number;
   children: Map<string, TreeNode>;
   /** Filled by `measure`: the children in layout order and where each sits. */
   sorted: TreeNode[];
@@ -53,6 +58,8 @@ function treeNode(path: string, kind: AtlasBoxKind, folded = 0): TreeNode {
     name,
     kind,
     folded,
+    files: 0,
+    header: 0,
     children: new Map(),
     sorted: [],
     offsets: [],
@@ -113,55 +120,78 @@ function byName(a: TreeNode, b: TreeNode): number {
   return a.name < b.name ? -1 : 1;
 }
 
-/** Bucketed so a folder reflows only when its child count crosses a bucket. */
-export function columnsFor(count: number): number {
-  if (count <= 1) {
-    return 1;
+/** The shape every folder aims for, close to the pane the atlas is shown in. */
+export const TARGET_SHAPE = 1.2;
+const MAX_HEADER = 1024;
+
+/**
+ * A folder's header grows with the files under it, so its name stays
+ * readable at the zoom that shows the whole folder. Doubling steps keep it
+ * from changing on every new file.
+ */
+export function headerFor(files: number): number {
+  let header = HEADER;
+  while (header < MAX_HEADER && 8 * Math.sqrt(files) >= header * 2) {
+    header *= 2;
   }
-  if (count <= 4) {
-    return 2;
-  }
-  if (count <= 9) {
-    return 3;
-  }
-  if (count <= 16) {
-    return 4;
-  }
-  return count <= 36 ? 6 : 8;
+  return header;
 }
 
-/** Rows of `columns` cells, each cell after the ones before it, so a cell never moves because of a later sibling. */
-function placeChildren(children: readonly TreeNode[]) {
-  const columns = columnsFor(children.length);
+interface Size {
+  width: number;
+  height: number;
+}
+
+/**
+ * How wide a row may grow before child `index` wraps: the width of a
+ * target-shaped folder holding `slots` children as big as the ones so far.
+ * It reads only earlier siblings, so a later sibling never moves an earlier one.
+ */
+function rowLimit(area: number, index: number, slots: number): number {
+  return Math.sqrt(TARGET_SHAPE * (area / (index + 1)) * slots);
+}
+
+/** Rows filled left to right, each child after the ones before it. */
+export function placeChildren(children: readonly Size[], header: number) {
+  // The child count, rounded up to a power of two, so rows rewrap only when it crosses one.
+  const slots = 2 ** Math.ceil(Math.log2(Math.max(1, children.length)));
   const offsets: { x: number; y: number }[] = [];
-  let y = HEADER;
-  let width = 0;
-  for (let start = 0; start < children.length; start += columns) {
-    const row = children.slice(start, start + columns);
-    let x = PAD;
-    let tallest = 0;
-    for (const child of row) {
-      offsets.push({ x, y });
-      x += child.width + GAP;
-      tallest = Math.max(tallest, child.height);
+  let area = 0;
+  let x = PAD;
+  let y = header;
+  let tallest = 0;
+  // An empty folder still gets a box as wide as one file.
+  let width = FILE_WIDTH + 2 * PAD;
+  children.forEach((child, index) => {
+    area += (child.width + GAP) * (child.height + GAP);
+    if (x > PAD && x + child.width > PAD + rowLimit(area, index, slots)) {
+      y += tallest + GAP;
+      x = PAD;
+      tallest = 0;
     }
+    offsets.push({ x, y });
+    x += child.width + GAP;
+    tallest = Math.max(tallest, child.height);
     width = Math.max(width, x - GAP + PAD);
-    y += tallest + GAP;
-  }
-  return { offsets, width, height: y - GAP + PAD };
+  });
+  return { offsets, width, height: y + tallest + PAD };
 }
 
 function measure(node: TreeNode) {
   if (!(node.kind === "folder" || node.kind === "root")) {
     node.width = FILE_WIDTH;
     node.height = FILE_HEIGHT;
+    node.files = node.kind === "collapsed" ? node.folded : 1;
     return;
   }
   node.sorted = [...node.children.values()].sort(byName);
   for (const child of node.sorted) {
     measure(child);
   }
-  const placed = placeChildren(node.sorted);
+  node.files = node.sorted.reduce((sum, child) => sum + child.files, 0);
+  // The root's name is in the breadcrumb, and a fixed header keeps the top-level areas in place.
+  node.header = node.kind === "root" ? HEADER : headerFor(node.files);
+  const placed = placeChildren(node.sorted, node.header);
   node.offsets = placed.offsets;
   node.width = placed.width;
   node.height = placed.height;
@@ -183,6 +213,7 @@ function place(
     y: at.y,
     width: node.width,
     height: node.height,
+    header: node.header,
     children: children.map(({ path }) => path),
     childCount: node.kind === "collapsed" ? node.folded : children.length,
   });

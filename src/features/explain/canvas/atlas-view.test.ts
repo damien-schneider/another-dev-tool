@@ -68,6 +68,27 @@ describe("visibleRegions", () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
 
+  it("shows a focused file's siblings, so its folder never looks empty", () => {
+    const layout = layoutOf([
+      "src/agent/run_slot.rs",
+      "src/agent/mod.rs",
+      "src/agent/cli.rs",
+      ...Array.from({ length: 30 }, (_, i) => `near/f${i}.ts`),
+    ]);
+    const near = layout.boxes.get("near");
+    if (near === undefined) {
+      throw new Error("no near box");
+    }
+
+    const shown = shownPaths(
+      visibleRegions(layout, near, 0.02, ["src/agent/run_slot.rs"])
+    );
+
+    expect(shown).toEqual(
+      expect.arrayContaining(["src/agent/mod.rs", "src/agent/cli.rs"])
+    );
+  });
+
   it("marks a folder open only when its children are shown", () => {
     const layout = layoutOf(["src/a/x.ts", "src/a/y.ts", "src/b.ts"]);
 

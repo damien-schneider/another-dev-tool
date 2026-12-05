@@ -5,12 +5,16 @@ import {
   type AtlasBox,
   type AtlasLayout,
   boundsOf,
-  columnsFor,
   FILE_HEIGHT,
   FILE_WIDTH,
+  HEADER,
+  headerFor,
   layoutAtlas,
 } from "./atlas-layout";
+import thisRepositoryPaths from "./fixtures/atlas-paths.txt?raw";
 import { syntheticPaths } from "./fixtures/synthetic-paths";
+
+const thisRepository = thisRepositoryPaths.trim().split("\n");
 
 function atlasOf(
   paths: readonly string[],
@@ -124,11 +128,45 @@ describe("layoutAtlas", () => {
   });
 });
 
-describe("columnsFor", () => {
-  it("changes only when a count crosses a bucket", () => {
-    expect([1, 2, 4, 5, 9, 10, 16, 17, 36, 37, 400].map(columnsFor)).toEqual([
-      1, 2, 2, 3, 3, 4, 4, 6, 6, 8, 8,
-    ]);
+const shape = ({ width, height }: AtlasBox) => width / height;
+
+describe("atlas shape", () => {
+  it("wraps rows so no folder turns into a long strip", () => {
+    const layout = layoutAtlas(
+      atlasOf([...syntheticPaths(50_000), ...many("flat", 400)])
+    );
+    const folders = [...layout.boxes.values()].filter(
+      ({ kind }) => kind === "folder"
+    );
+
+    expect(shape(layout.root)).toBeGreaterThan(0.5);
+    expect(shape(layout.root)).toBeLessThan(2.5);
+    expect(folders.filter((folder) => shape(folder) > 4)).toEqual([]);
+  });
+
+  it("keeps this repository's map close to the shape of a pane", () => {
+    const layout = layoutAtlas(atlasOf(thisRepository));
+
+    expect(shape(layout.root)).toBeLessThan(3);
+  });
+
+  it("starts an empty repository as one empty box", () => {
+    const { root } = layoutAtlas(atlasOf([]));
+
+    expect(root.width).toBeGreaterThan(0);
+    expect(root.height).toBeGreaterThan(0);
+  });
+});
+
+describe("headerFor", () => {
+  it("doubles a folder's header as the files under it grow", () => {
+    expect([1, 63, 64, 255, 256, 1024, 4096, 1_000_000].map(headerFor)).toEqual(
+      [HEADER, 32, 64, 64, 128, 256, 512, 1024]
+    );
+  });
+
+  it("keeps the root's header fixed so top-level areas never move down", () => {
+    expect(layoutAtlas(atlasOf(many("src", 5000))).root.header).toBe(HEADER);
   });
 });
 

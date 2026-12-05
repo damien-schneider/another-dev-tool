@@ -78,14 +78,22 @@ function addOverview(regions: Regions, viewport: Rect) {
   }
 }
 
+/** The focus, its children, and its siblings, so an opened folder never shows a lone file. */
 function addFocus(regions: Regions, focus: readonly string[]) {
+  const { boxes } = regions.layout;
   for (const path of focus) {
-    const box = regions.layout.boxes.get(path);
-    if (box !== undefined) {
-      regions.add(box);
-      for (const child of regions.children(box)) {
-        regions.add(child);
-      }
+    const box = boxes.get(path);
+    if (box === undefined) {
+      continue;
+    }
+    const parent = box.parent === null ? undefined : boxes.get(box.parent);
+    const near = [
+      box,
+      ...regions.children(box),
+      ...(parent ? regions.children(parent) : []),
+    ];
+    for (const each of near) {
+      regions.add(each);
     }
   }
 }
@@ -114,7 +122,7 @@ function addOpened(regions: Regions, viewport: Rect, zoom: number) {
 
 /**
  * The boxes worth drawing: the top two levels in view, the focus with its
- * ancestors and children, then whatever opens at this zoom. Capped, so a
+ * ancestors, children and siblings, then whatever opens at this zoom. Capped, so a
  * repository of any size stays drawable.
  */
 export function visibleRegions(
