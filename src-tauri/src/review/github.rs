@@ -160,6 +160,8 @@ impl Gh {
             .env("GH_PROMPT_DISABLED", "1")
             .env("GH_NO_UPDATE_NOTIFIER", "1")
             .env("NO_COLOR", "1")
+            // Overrides NO_COLOR in gh: inherited from a terminal, it colours the JSON we parse.
+            .env_remove("CLICOLOR_FORCE")
             .env("GIT_TERMINAL_PROMPT", "0");
         command
     }
@@ -316,6 +318,21 @@ mod tests {
             .to_string()
             .contains("Check your connection"));
         assert_eq!(AppError::from(GhError::Missing).code(), "gh_missing");
+    }
+
+    #[test]
+    fn gh_never_inherits_forced_colours() {
+        let gh = Gh {
+            binary: PathBuf::from("gh"),
+        };
+        let command = gh.command();
+
+        let forced: Vec<_> = command
+            .get_envs()
+            .filter(|(name, _)| *name == "CLICOLOR_FORCE")
+            .collect();
+
+        assert_eq!(forced, [(std::ffi::OsStr::new("CLICOLOR_FORCE"), None)]);
     }
 
     #[test]
