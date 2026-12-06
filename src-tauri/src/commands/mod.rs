@@ -9,7 +9,11 @@ pub mod history;
 pub mod install;
 pub mod patterns;
 pub mod prompts;
+pub mod review;
 pub mod roots;
 pub mod scan;
+pub mod suggestion;
+#[cfg(test)]
+mod suggestion_tests;
 pub mod sync;
 pub mod watcher;

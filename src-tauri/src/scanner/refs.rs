@@ -54,7 +54,9 @@ pub fn name_for(path: &Path, kind: FileKind) -> Option<String> {
     let raw = match kind {
         FileKind::Skill => path.parent()?.file_name()?,
         FileKind::ClaudeAgent | FileKind::CursorRule => path.file_stem()?,
-        FileKind::AgentsMd | FileKind::ClaudeMd | FileKind::GeminiMd => return None,
+        FileKind::AgentsMd | FileKind::ClaudeMd | FileKind::GeminiMd | FileKind::SkillFile => {
+            return None
+        }
     };
     let name = raw.to_string_lossy().to_lowercase();
     is_name(&name).then_some(name)

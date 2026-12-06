@@ -239,6 +239,7 @@ mod tests {
             app_data.path().join("agent"),
             app_data.path().join("acp-agents"),
             app_data.path().join("explainer"),
+            app_data.path().join("reviews"),
         );
 
         let prompt = create_prompt_in(
@@ -297,6 +298,7 @@ mod tests {
             tempdir().unwrap().keep(),
             tempdir().unwrap().keep(),
             tempdir().unwrap().keep(),
+            tempdir().unwrap().keep(),
         );
         let image = PendingPromptImage {
             rgba: vec![255, 0, 0, 255],
@@ -335,6 +337,7 @@ mod tests {
             tempdir().unwrap().keep(),
             tempdir().unwrap().keep(),
             tempdir().unwrap().keep(),
+            tempdir().unwrap().keep(),
         );
         let image = PendingPromptImage {
             rgba: vec![255, 0, 0, 255],
@@ -359,6 +362,7 @@ mod tests {
         let state = AppState::new(
             Db::open_in_memory().unwrap(),
             attachment_root,
+            tempdir().unwrap().keep(),
             tempdir().unwrap().keep(),
             tempdir().unwrap().keep(),
             tempdir().unwrap().keep(),

@@ -7,6 +7,7 @@ import { ViewLayout } from "@/shared/components/view-layout";
 import { AboutSection } from "./about-section";
 import { FoldersSection } from "./folders-section";
 import { IndexingSection } from "./indexing-section";
+import { ReviewsSection } from "./reviews-section";
 import { useWatcher } from "./use-watcher";
 
 export function SettingsView({
@@ -33,6 +34,8 @@ export function SettingsView({
       />
       <Separator />
       <IndexingSection scan={scan} watcher={watcher} />
+      <Separator />
+      <ReviewsSection />
       <Separator />
       <AboutSection update={update} />
     </ViewLayout>

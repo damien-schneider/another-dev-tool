@@ -34,6 +34,7 @@ const LINE_BREAKS_PATTERN = /\s*\n\s*/g;
 /** The frontmatter fields agents read for each kind of file. */
 const FIELDS_BY_KIND: Record<FileKind, readonly FrontmatterKey[]> = {
   skill: ["name", "description"],
+  "skill-file": [],
   "claude-agent": ["name", "description"],
   "cursor-rule": ["description"],
   "agents-md": [],

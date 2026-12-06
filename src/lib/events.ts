@@ -20,6 +20,7 @@ import type {
   PatternsErrorEvent,
   PatternsProgress,
 } from "./patterns-ipc-types";
+import type { ReviewProgress } from "./review-ipc-types";
 
 export const SCAN_PROGRESS = "scan:progress";
 export const SCAN_DONE = "scan:done";
@@ -36,6 +37,7 @@ export const AGENT_ERROR = "agent:error";
 export const PATTERNS_PROGRESS = "patterns:progress";
 export const PATTERNS_DONE = "patterns:done";
 export const PATTERNS_ERROR = "patterns:error";
+export const REVIEW_PROGRESS = "review:progress";
 
 function on<T>(
   event: string,
@@ -93,3 +95,6 @@ export const onPatternsDone = (handler: (payload: PatternsDoneEvent) => void) =>
 export const onPatternsError = (
   handler: (payload: PatternsErrorEvent) => void
 ) => on<PatternsErrorEvent>(PATTERNS_ERROR, handler);
+
+export const onReviewProgress = (handler: (payload: ReviewProgress) => void) =>
+  on<ReviewProgress>(REVIEW_PROGRESS, handler);

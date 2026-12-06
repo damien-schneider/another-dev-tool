@@ -36,6 +36,7 @@ vi.mock("@/lib/ipc", () => ({
   listRoots: mocks.listRoots,
   removeRoot: mocks.removeRoot,
   setRootEnabled: mocks.setRootEnabled,
+  reviewStorage: () => Promise.resolve({ bytes: 0, reviews: [], sources: [] }),
   setWatcherEnabled: mocks.setWatcherEnabled,
   toIpcError: (cause: unknown) => cause,
 }));

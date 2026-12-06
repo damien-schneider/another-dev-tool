@@ -36,12 +36,16 @@ function sourceWindow(text: string, codeRef: CodeRef) {
   };
 }
 
-function SourceBody({
+/** The file behind a code ref, scrolled to its lines and highlighting them. */
+export function SourceBody({
   project,
   codeRef,
+  copy = true,
 }: {
   project: string;
   codeRef: CodeRef;
+  /** Turning the copy button off drops ctrl-ui's floating frame, which lets the code scroll inside a bounded sheet. */
+  copy?: boolean;
 }) {
   const source = useSourceFile(project, codeRef.path);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -97,6 +101,7 @@ function SourceBody({
       <Code
         chrome="embedded"
         className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]"
+        copy={copy}
       >
         <CodeContent
           aria-label={codeRef.path}

@@ -64,6 +64,7 @@ function LiveEditor() {
             send: vi.fn().mockResolvedValue(undefined),
             cancel: vi.fn().mockResolvedValue(undefined),
             dismissProposal: () => setProposals([]),
+            proposalSaved: () => setProposals([]),
             draft: "",
             setDraft: vi.fn(),
             prefill: vi.fn(),
@@ -275,7 +276,7 @@ describe("AgentPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply to editor" }));
 
     expect(onApply).toHaveBeenCalledWith(PROPOSAL);
-    expect(session.dismissProposal).toHaveBeenCalledWith(FILE.id);
+    expect(session.dismissProposal).toHaveBeenCalledWith(suggested(PROPOSAL));
   });
 
   it("takes an applied change back out, and offers it again", () => {
@@ -312,7 +313,7 @@ describe("AgentPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 
-    expect(session.dismissProposal).toHaveBeenCalledWith(FILE.id);
+    expect(session.dismissProposal).toHaveBeenCalledWith(suggested(PROPOSAL));
     expect(onApply).not.toHaveBeenCalled();
   });
 

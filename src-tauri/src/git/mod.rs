@@ -1,6 +1,10 @@
+pub mod changes;
 pub mod history;
+pub mod review;
 #[cfg(test)]
-mod test_repo;
+mod review_tests;
+#[cfg(test)]
+pub(crate) mod test_repo;
 pub mod working;
 
 use std::path::{Path, PathBuf};

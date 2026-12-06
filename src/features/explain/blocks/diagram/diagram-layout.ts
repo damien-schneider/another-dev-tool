@@ -3,7 +3,7 @@ import { Graph, layout } from "@dagrejs/dagre";
 import { type Edge, MarkerType, type Node, Position } from "@xyflow/react";
 
 import { type CodeRef, codeRefLabel } from "../../source/code-ref";
-import type { DiagramNodeKind, DiagramSpec } from "../block-specs";
+import type { DiagramNodeKind, DiagramSpec } from "./diagram-spec";
 
 export interface DiagramItemData extends Record<string, unknown> {
   label: string;

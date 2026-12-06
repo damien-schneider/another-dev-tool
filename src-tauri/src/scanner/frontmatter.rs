@@ -51,7 +51,7 @@ pub fn description(text: &str) -> Option<String> {
 pub fn description_for(kind: FileKind, text: &str) -> Option<String> {
     match kind {
         FileKind::Skill | FileKind::ClaudeAgent | FileKind::CursorRule => description(text),
-        FileKind::AgentsMd | FileKind::ClaudeMd | FileKind::GeminiMd => None,
+        FileKind::AgentsMd | FileKind::ClaudeMd | FileKind::GeminiMd | FileKind::SkillFile => None,
     }
 }
 

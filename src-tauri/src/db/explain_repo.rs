@@ -4,6 +4,7 @@ use serde::Serialize;
 use crate::agent::{AnswerMeta, Part};
 use crate::db::agent_repo::{from_json, to_json, ConversationSummary, Role};
 use crate::error::AppResult;
+use crate::explain::selection::CodeSelection;
 
 const RECENT_PROJECTS: i64 = 12;
 
@@ -21,6 +22,7 @@ pub struct StoredMessage {
     pub text: String,
     pub parts: Vec<Part>,
     pub meta: Option<AnswerMeta>,
+    pub selections: Vec<CodeSelection>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -77,9 +79,11 @@ pub fn list(conn: &Connection, project_dir: &str) -> AppResult<Vec<ConversationS
     Ok(rows)
 }
 
+/// Review conversations live with their review, not among projects.
 pub fn recent_projects(conn: &Connection) -> AppResult<Vec<RecentProject>> {
     let mut stmt = conn.prepare(
         "SELECT project_dir, MAX(updated_at) AS last FROM explain_conversations
+         WHERE project_dir NOT IN (SELECT checkout_dir FROM reviews)
          GROUP BY project_dir ORDER BY last DESC LIMIT ?1",
     )?;
     let rows = stmt
@@ -106,15 +110,16 @@ pub fn add_message(
     conversation_id: &str,
     role: Role,
     text: &str,
+    selections: &[CodeSelection],
     answer: Option<(&[Part], &AnswerMeta)>,
     now: i64,
 ) -> AppResult<i64> {
     let parts = answer.map_or(Ok("[]".to_string()), |(parts, _)| to_json(&parts))?;
     let meta = answer.map(|(_, meta)| to_json(meta)).transpose()?;
     conn.execute(
-        "INSERT INTO explain_messages (conversation_id, role, text, parts, meta, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        (conversation_id, role.as_str(), text, parts, meta, now),
+        "INSERT INTO explain_messages (conversation_id, role, text, parts, meta, selections, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        (conversation_id, role.as_str(), text, parts, meta, to_json(&selections)?, now),
     )?;
     let id = conn.last_insert_rowid();
     conn.execute(
@@ -126,7 +131,7 @@ pub fn add_message(
 
 pub fn messages(conn: &Connection, conversation_id: &str) -> AppResult<Vec<StoredMessage>> {
     let mut stmt = conn.prepare(
-        "SELECT id, role, text, parts, meta FROM explain_messages
+        "SELECT id, role, text, parts, meta, selections FROM explain_messages
          WHERE conversation_id = ?1 ORDER BY id",
     )?;
     let rows = stmt
@@ -137,17 +142,19 @@ pub fn messages(conn: &Connection, conversation_id: &str) -> AppResult<Vec<Store
                 row.get::<_, String>(2)?,
                 row.get::<_, String>(3)?,
                 row.get::<_, Option<String>>(4)?,
+                row.get::<_, String>(5)?,
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     rows.into_iter()
-        .map(|(id, role, text, parts, meta)| {
+        .map(|(id, role, text, parts, meta, selections)| {
             Ok(StoredMessage {
                 id,
                 role: Role::from_stored(&role),
                 text,
                 parts: from_json(&parts)?,
                 meta: meta.as_deref().map(from_json).transpose()?,
+                selections: from_json(&selections)?,
             })
         })
         .collect()
@@ -177,12 +184,13 @@ mod tests {
         let stored = db
             .with_conn(|conn| {
                 insert(conn, "c", "/p", "How does scanning work?", 1)?;
-                add_message(conn, "c", Role::You, "How does scanning work?", None, 2)?;
+                add_message(conn, "c", Role::You, "How does scanning work?", &[], None, 2)?;
                 add_message(
                     conn,
                     "c",
                     Role::Agent,
                     "It walks the roots.",
+                    &[],
                     Some((&parts, &meta())),
                     3,
                 )?;
@@ -222,7 +230,7 @@ mod tests {
             .with_conn(|conn| {
                 insert(conn, "a", "/p", "A", 1)?;
                 insert(conn, "b", "/q", "B", 2)?;
-                add_message(conn, "a", Role::You, "Again", None, 7)?;
+                add_message(conn, "a", Role::You, "Again", &[], None, 7)?;
                 recent_projects(conn)
             })
             .unwrap();
@@ -230,5 +238,26 @@ mod tests {
         let paths: Vec<_> = recent.iter().map(|project| project.path.as_str()).collect();
         assert_eq!(paths, ["/p", "/q"]);
         assert_eq!(recent[0].updated_at, 7);
+    }
+
+    #[test]
+    fn review_conversations_stay_out_of_recent_projects() {
+        let db = Db::open_in_memory().unwrap();
+
+        let recent = db
+            .with_conn(|conn| {
+                conn.execute(
+                    "INSERT INTO reviews (host, owner, repo, number, checkout_dir, opened_at, created_at)
+                     VALUES ('github.com', 'acme', 'shop', 7, '/reviews/pr-7', 1, 1)",
+                    [],
+                )?;
+                insert(conn, "a", "/p", "A", 1)?;
+                insert(conn, "r", "/reviews/pr-7", "R", 2)?;
+                recent_projects(conn)
+            })
+            .unwrap();
+
+        let paths: Vec<_> = recent.iter().map(|project| project.path.as_str()).collect();
+        assert_eq!(paths, ["/p"]);
     }
 }

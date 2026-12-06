@@ -373,4 +373,20 @@ describe("useFileContent", () => {
     });
     expect(result.current.buffer?.content.fileId).toBe(8);
   });
+
+  it("opens a file that is not Markdown as source only, whatever view was last picked", async () => {
+    const script = "#!/bin/sh\n# --- not frontmatter ---\necho hi\n";
+    mocks.readFile.mockResolvedValue(
+      fileContent(7, { path: "/skills/7/scripts/run.sh", content: script })
+    );
+    const { result } = await openFile();
+
+    expect(result.current.mode).toBe("raw");
+    expect(result.current.opensVisually).toBe(false);
+    act(() => result.current.setMode("rich"));
+
+    expect(result.current.mode).toBe("raw");
+    expect(result.current.documentText).toBe(script);
+    expect(result.current.dirty).toBe(false);
+  });
 });

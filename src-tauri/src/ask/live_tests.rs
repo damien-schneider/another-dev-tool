@@ -1,7 +1,7 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{turn, AgentRuntime, Editable, Outcome, Pinned, Session};
+use super::{turn, AgentRuntime, Change, Editable, Outcome, Pinned, Proposal, Session};
 use crate::acp::{self, Catalog};
 use crate::agent::answer::ToolState;
 use crate::agent::{Answer, Part, Prompt, Requested};
@@ -69,7 +69,7 @@ fn ask(
     let editable = content
         .map(|content| vec![file(1, "/library/note.md", content, true)])
         .unwrap_or_default();
-    ask_editing(runtime, agent, &session, editable, prompt, resume)
+    ask_editing(runtime, agent, &session, editable, prompt, resume, &[])
 }
 
 fn ask_editing(
@@ -79,6 +79,30 @@ fn ask_editing(
     editable: Vec<Editable>,
     prompt: Prompt,
     resume: Option<String>,
+    library: &[PathBuf],
+) -> Ran {
+    ask_drafting(
+        runtime,
+        agent,
+        session,
+        editable,
+        prompt,
+        resume,
+        library,
+        vec![],
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ask_drafting(
+    runtime: &AgentRuntime,
+    agent: &str,
+    session: &Session,
+    editable: Vec<Editable>,
+    prompt: Prompt,
+    resume: Option<String>,
+    library: &[PathBuf],
+    pending: Vec<Proposal>,
 ) -> Ran {
     let catalog = Catalog::new(std::env::temp_dir().join("another-dev-tool-live-agents"));
     let pinned = Pinned {
@@ -86,8 +110,18 @@ fn ask_editing(
         launch: catalog.launch(agent).unwrap(),
         resume,
     };
-    let turn = turn(pinned, session, &editable, prompt, cheapest(agent));
-    let control = runtime.claim(session, editable).unwrap();
+    let turn = turn(
+        pinned,
+        session,
+        &editable,
+        prompt,
+        cheapest(agent),
+        library,
+        &pending,
+    );
+    let control = runtime
+        .claim(session, editable, library.to_vec(), pending)
+        .unwrap();
     let mut answer = Answer::default();
     let mut now = 0;
     let ended = acp::run(turn, &control, &mut |event| {
@@ -145,11 +179,12 @@ fn edits_an_attached_file_beside_the_open_one_and_proposes_each() {
             ],
             prompt("Move the KESTREL rule line from AGENTS.md to the end of SKILL.md"),
             None,
+            &[],
         );
 
         assert_eq!(ran.error, None, "{agent}");
         let changed: Vec<_> = ran.outcome.proposals.iter().map(|p| p.file_id).collect();
-        assert_eq!(changed, [1, 2], "{agent}: {:?}", ran.outcome.proposals);
+        assert_eq!(changed, [Some(1), Some(2)], "{agent}: {:?}", ran.outcome.proposals);
         assert!(ran.outcome.proposals[1].after.contains("KESTREL"), "{agent}");
         assert!(!ran.outcome.proposals[0].after.contains("KESTREL"), "{agent}");
     }
@@ -208,6 +243,182 @@ fn reads_a_reference_reached_through_a_symlink() {
         );
 
         assert!(ran.text().contains("PELICAN-42"), "{agent}: {}", ran.text());
+    }
+}
+
+#[test]
+#[ignore = "spawns real ACP agents on the user's own logins"]
+fn searches_a_library_folder_nobody_attached() {
+    let root = tempfile::tempdir().unwrap();
+    let library = root.path().join("Github");
+    let references = library.join("skills/ux-rules/references");
+    fs::create_dir_all(&references).unwrap();
+    fs::write(references.join("ui.md"), "Overflow rule word: OSPREY-19\n").unwrap();
+    for agent in AGENTS {
+        let ran = ask_editing(
+            &AgentRuntime::default(),
+            agent,
+            &note(root.path(), agent),
+            vec![file(1, "/library/note.md", "# Note\n", true)],
+            prompt("Search the library folders for the overflow rule word and reply with only it"),
+            None,
+            std::slice::from_ref(&library),
+        );
+
+        assert!(ran.text().contains("OSPREY-19"), "{agent}: {}", ran.text());
+    }
+}
+
+#[test]
+#[ignore = "spawns real ACP agents on the user's own logins"]
+fn suggests_a_change_to_a_library_file_nobody_attached_and_leaves_it_untouched() {
+    let root = tempfile::tempdir().unwrap();
+    let library = root.path().canonicalize().unwrap().join("Github");
+    let smells = library.join("skills/code-quality/references/smells.md");
+    fs::create_dir_all(smells.parent().unwrap()).unwrap();
+    let before = "# Smells\n\n- A className hoisted for a single element.\n";
+    fs::write(&smells, before).unwrap();
+    for agent in AGENTS {
+        let ran = ask_editing(
+            &AgentRuntime::default(),
+            agent,
+            &note(root.path(), agent),
+            vec![file(1, "/library/note.md", "# Note\n", true)],
+            prompt(
+                "In the library, add the bullet `- A blanket overflow-hidden (TERN-7).` at the \
+                 end of skills/code-quality/references/smells.md. Change nothing else.",
+            ),
+            None,
+            std::slice::from_ref(&library),
+        );
+
+        assert_eq!(ran.error, None, "{agent}");
+        let proposal = ran
+            .outcome
+            .proposals
+            .iter()
+            .find(|proposal| proposal.path == smells.to_string_lossy())
+            .unwrap_or_else(|| panic!("{agent}: {:?} / {}", ran.outcome.proposals, ran.text()));
+        assert_eq!(proposal.file_id, None, "{agent}");
+        assert_eq!(proposal.before, before, "{agent}");
+        assert!(
+            proposal.after.starts_with(before.trim_end()),
+            "{agent}: {}",
+            proposal.after
+        );
+        assert!(proposal.after.contains("TERN-7"), "{agent}");
+        assert_eq!(fs::read_to_string(&smells).unwrap(), before, "{agent}");
+    }
+}
+
+#[test]
+#[ignore = "spawns real ACP agents on the user's own logins"]
+fn drafts_a_new_file_a_rename_and_a_delete_and_leaves_the_library_as_it_was() {
+    let root = tempfile::tempdir().unwrap();
+    let library = root.path().canonicalize().unwrap().join("Github");
+    let skill = library.join("skills/a");
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(skill.join("old.md"), "# Old\n").unwrap();
+    fs::write(skill.join("notes.md"), "# Notes\n").unwrap();
+    let at = |name: &str| skill.join(name).to_string_lossy().into_owned();
+    for agent in AGENTS {
+        let ran = ask_editing(
+            &AgentRuntime::default(),
+            agent,
+            &note(root.path(), agent),
+            vec![file(1, "/library/note.md", "# Note\n", true)],
+            prompt(
+                "In the library folder skills/a: create new.md containing only `WREN-3`, \
+                 rename old.md to renamed.md, and delete notes.md. Nothing else.",
+            ),
+            None,
+            std::slice::from_ref(&library),
+        );
+
+        assert_eq!(ran.error, None, "{agent}");
+        let shown: Vec<_> = ran
+            .outcome
+            .proposals
+            .iter()
+            .map(|proposal| (proposal.kind, proposal.path.clone(), proposal.to.clone()))
+            .collect();
+        let created = ran
+            .outcome
+            .proposals
+            .iter()
+            .find(|proposal| proposal.kind == Change::Create)
+            .unwrap_or_else(|| panic!("{agent}: {shown:?} / {}", ran.text()));
+        assert_eq!(created.path, at("new.md"), "{agent}");
+        assert!(created.after.contains("WREN-3"), "{agent}");
+        for expected in [
+            (Change::Move, at("old.md"), Some(at("renamed.md"))),
+            (Change::Delete, at("notes.md"), None),
+        ] {
+            assert!(shown.contains(&expected), "{agent}: {shown:?}");
+        }
+        assert_eq!(shown.len(), 3, "{agent}: {shown:?}");
+        let mut left: Vec<_> = fs::read_dir(&skill)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["notes.md", "old.md"], "{agent}");
+    }
+}
+
+#[test]
+#[ignore = "spawns real ACP agents on the user's own logins"]
+fn builds_on_its_unsaved_suggestion_in_the_next_message() {
+    let root = tempfile::tempdir().unwrap();
+    let library = root.path().canonicalize().unwrap().join("Github");
+    let smells = library.join("smells.md");
+    fs::create_dir_all(&library).unwrap();
+    let before = "# Smells\n";
+    fs::write(&smells, before).unwrap();
+    for agent in AGENTS {
+        let runtime = AgentRuntime::default();
+        let session = note(root.path(), agent);
+        let open = vec![file(1, "/library/note.md", "# Note\n", true)];
+        let first = ask_editing(
+            &runtime,
+            agent,
+            &session,
+            open.clone(),
+            prompt("In the library, add the bullet `- TERN-7` at the end of smells.md."),
+            None,
+            std::slice::from_ref(&library),
+        );
+        assert_eq!(first.error, None, "{agent}");
+        assert_eq!(
+            first.outcome.proposals.len(),
+            1,
+            "{agent}: {}",
+            first.text()
+        );
+
+        let next = ask_drafting(
+            &runtime,
+            agent,
+            &session,
+            open,
+            prompt("Also add the bullet `- KITE-5` right after it."),
+            first.session_id.clone(),
+            std::slice::from_ref(&library),
+            first.outcome.proposals.clone(),
+        );
+
+        assert_eq!(next.error, None, "{agent}");
+        let proposal = next
+            .outcome
+            .proposals
+            .iter()
+            .find(|proposal| proposal.path == smells.to_string_lossy())
+            .unwrap_or_else(|| panic!("{agent}: {:?} / {}", next.outcome.proposals, next.text()));
+        assert_eq!(proposal.before, before, "{agent}");
+        let tern = proposal.after.find("TERN-7");
+        let kite = proposal.after.find("KITE-5");
+        assert!(tern.is_some() && tern < kite, "{agent}: {}", proposal.after);
+        assert_eq!(fs::read_to_string(&smells).unwrap(), before, "{agent}");
     }
 }
 

@@ -19,6 +19,7 @@ export const mocks = {
   explainConversation: vi.fn(),
   explainRecentProjects: vi.fn(),
   explainReadSource: vi.fn(),
+  explainAtlas: vi.fn(),
   agentStatus: vi.fn(),
   handlers: {
     delta: [] as ((payload: AgentDeltaEvent) => void)[],
@@ -49,6 +50,7 @@ export const ipcModule = {
   explainConversation: mocks.explainConversation,
   explainRecentProjects: mocks.explainRecentProjects,
   explainReadSource: mocks.explainReadSource,
+  explainAtlas: mocks.explainAtlas,
   agentStatus: mocks.agentStatus,
   toIpcError: (cause: unknown) =>
     cause instanceof Error ? cause : new Error(String(cause)),
@@ -73,13 +75,25 @@ export const emitDelta = (text: string, runId = RUN_ID) =>
 export const emitDone = (runId = RUN_ID) =>
   fire(mocks.handlers.done)({ runId, proposals: [], cancelled: false });
 export const emitError = (message: string, runId = RUN_ID) =>
-  fire(mocks.handlers.error)({ runId, message, signIn: false });
+  fire(mocks.handlers.error)({
+    runId,
+    message,
+    signIn: false,
+    proposals: [],
+  });
 
 export const said = (
   id: number,
   role: "you" | "agent",
   text: string
-): ExplainStoredMessage => ({ id, role, text, parts: [], meta: null });
+): ExplainStoredMessage => ({
+  id,
+  role,
+  text,
+  parts: [],
+  meta: null,
+  selections: [],
+});
 
 export function resetMocks(saved: ExplainStoredMessage[] = []) {
   for (const handlers of Object.values(mocks.handlers)) {
@@ -95,6 +109,10 @@ export function resetMocks(saved: ExplainStoredMessage[] = []) {
   mocks.explainReadSource.mockReset().mockResolvedValue({
     path: "src/cart.ts",
     text: "export const total = 1;",
+  });
+  mocks.explainAtlas.mockReset().mockResolvedValue({
+    files: [{ path: "src/cart.ts", bytes: 24 }],
+    collapsed: [],
   });
   mocks.agentStatus
     .mockReset()

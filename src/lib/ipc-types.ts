@@ -13,6 +13,8 @@ export type AppErrorCode =
   | "agent_busy"
   | "agent_missing"
   | "analysis_busy"
+  | "gh_missing"
+  | "gh_signed_out"
   | "io"
   | "db"
   | "internal";

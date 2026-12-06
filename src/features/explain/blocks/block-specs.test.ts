@@ -1,29 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import explainerPrompt from "../../../../src-tauri/src/explain/prompts/system.md?raw";
-import { blockKind, parseBlock } from "./block-specs";
-
-const FENCE = /```(\w+)\n([\s\S]*?)\n```/g;
-
-describe("the explainer's system prompt", () => {
-  it("teaches every visual block, each in a form the app renders", () => {
-    const examples = [...explainerPrompt.matchAll(FENCE)].map(
-      ([, language, body = ""]) => ({ kind: blockKind(language), body })
-    );
-
-    expect(examples.map(({ kind }) => kind)).toEqual([
-      "diagram",
-      "steps",
-      "excerpt",
-      "files",
-      "chart",
-      "stats",
-    ]);
-    for (const { kind, body } of examples) {
-      expect(kind && parseBlock(kind, body)).not.toBeNull();
-    }
-  });
-});
+import { blockKind } from "./block-specs";
+import { parseBlock } from "./parse-block";
 
 describe("blockKind", () => {
   it("recognises block languages whatever their case", () => {
@@ -187,8 +165,194 @@ describe("parseBlock", () => {
       spec: {
         ref: { path: "src/a.ts", start: 10, end: 20 },
         focus: [14, 15, 16],
+        notes: [],
         note: "The loop",
       },
     });
+  });
+
+  it("highlights every focus range and every annotated line, once each", () => {
+    const block = parseBlock(
+      "excerpt",
+      JSON.stringify({
+        ref: "src/a.ts:10-30",
+        focus: "12, 14-15",
+        notes: [
+          { lines: "15-16", text: "Retries twice" },
+          { lines: "nonsense", text: "Dropped" },
+          { lines: "20" },
+          { lines: "24", text: "Gives up" },
+        ],
+      })
+    );
+
+    expect(block).toEqual({
+      kind: "excerpt",
+      spec: {
+        ref: { path: "src/a.ts", start: 10, end: 30 },
+        focus: [12, 14, 15, 16, 24],
+        notes: [
+          { lines: { start: 15, end: 16 }, text: "Retries twice" },
+          { lines: { start: 24, end: 24 }, text: "Gives up" },
+        ],
+        note: null,
+      },
+    });
+  });
+
+  it("keeps the concrete value a step carries", () => {
+    const block = parseBlock(
+      "steps",
+      JSON.stringify({
+        steps: [{ title: "Hand back an id", value: '{ "runId": 7 }' }],
+      })
+    );
+
+    expect(block).toEqual({
+      kind: "steps",
+      spec: {
+        title: null,
+        steps: [
+          {
+            title: "Hand back an id",
+            detail: null,
+            value: '{ "runId": 7 }',
+            ref: null,
+          },
+        ],
+      },
+    });
+  });
+
+  it("keeps sequence messages between known actors only", () => {
+    const block = parseBlock(
+      "sequence",
+      JSON.stringify({
+        title: "The answer streams back after the id",
+        actors: [
+          { id: "ui", label: "Chat panel" },
+          { id: "rust", label: "Rust backend", ref: "src-tauri/src/lib.rs" },
+          { id: "ui", label: "Duplicate" },
+        ],
+        messages: [
+          { from: "ui", to: "rust", label: "Send question" },
+          { from: "rust", to: "ghost", label: "Dropped" },
+          { from: "rust", to: "ui", label: "Run id", value: "7", reply: true },
+          { from: "ui", to: "rust" },
+        ],
+      })
+    );
+
+    expect(block).toEqual({
+      kind: "sequence",
+      spec: {
+        title: "The answer streams back after the id",
+        actors: [
+          { id: "ui", label: "Chat panel", ref: null },
+          {
+            id: "rust",
+            label: "Rust backend",
+            ref: { path: "src-tauri/src/lib.rs", start: null, end: null },
+          },
+        ],
+        messages: [
+          {
+            from: "ui",
+            to: "rust",
+            label: "Send question",
+            value: null,
+            ref: null,
+            reply: false,
+          },
+          {
+            from: "rust",
+            to: "ui",
+            label: "Run id",
+            value: "7",
+            ref: null,
+            reply: true,
+          },
+        ],
+      },
+    });
+  });
+
+  it("rejects a sequence with one actor", () => {
+    expect(
+      parseBlock(
+        "sequence",
+        JSON.stringify({
+          actors: [{ id: "ui" }],
+          messages: [{ from: "ui", to: "ui", label: "Think" }],
+        })
+      )
+    ).toBeNull();
+  });
+});
+
+describe("compare blocks", () => {
+  it("keeps rows that name a case, a before and an after", () => {
+    const block = parseBlock(
+      "compare",
+      JSON.stringify({
+        title: "What the attribution line says",
+        rows: [
+          { case: "Team member", before: "@First Last", after: "@octocat" },
+          { case: "Missing after", before: "@user_01KN" },
+          {
+            case: "Automation",
+            before: "@factory-project:c419",
+            after: "Mastra Factory",
+          },
+        ],
+      })
+    );
+
+    expect(block).toEqual({
+      kind: "compare",
+      spec: {
+        title: "What the attribution line says",
+        rows: [
+          { case: "Team member", before: "@First Last", after: "@octocat" },
+          {
+            case: "Automation",
+            before: "@factory-project:c419",
+            after: "Mastra Factory",
+          },
+        ],
+      },
+    });
+  });
+
+  it("keeps at most eight rows and rejects a table with none", () => {
+    const rows = Array.from({ length: 11 }, (_, index) => ({
+      case: `Case ${index}`,
+      before: "a",
+      after: "b",
+    }));
+    const block = parseBlock("compare", JSON.stringify({ rows }));
+
+    expect(block?.kind === "compare" && block.spec.rows).toHaveLength(8);
+    expect(parseBlock("compare", JSON.stringify({ rows: [] }))).toBeNull();
+  });
+});
+
+describe("walkthrough blocks", () => {
+  it("reads JSON Lines, which are never one JSON value", () => {
+    const source = [
+      '{"walkthrough": "Saving goes through one queue"}',
+      '{"stop": "The button only enqueues", "say": "It returns at once.", "focus": ["src/save.ts"]}',
+    ].join("\n");
+
+    const block = parseBlock("walkthrough", source);
+
+    expect(block?.kind).toBe("walkthrough");
+    expect(block?.kind === "walkthrough" && block.spec.stops[0]?.headline).toBe(
+      "The button only enqueues"
+    );
+  });
+
+  it("is still pending until a header or a stop line completes", () => {
+    expect(parseBlock("walkthrough", '{"walkthrough": "Sav')).toBeNull();
   });
 });

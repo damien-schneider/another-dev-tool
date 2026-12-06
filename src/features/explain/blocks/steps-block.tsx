@@ -8,6 +8,7 @@ import {
   TimelineSeparator,
   TimelineTitle,
 } from "@ctrl-ui/react/ui/timeline";
+import { Text } from "@ctrl-ui/react/ui/typography";
 
 import { CodeRefLink } from "../source/code-ref-link";
 import { keyedByContent, type StepsSpec } from "./block-specs";
@@ -28,6 +29,13 @@ export function StepsBlock({ spec }: { spec: StepsSpec }) {
               <TimelineTitle>{step.title}</TimelineTitle>
               {step.detail ? (
                 <TimelineDescription>{step.detail}</TimelineDescription>
+              ) : null}
+              {step.value ? (
+                <div className="w-fit max-w-full overflow-x-auto rounded-sm bg-[oklch(from_var(--foreground)_l_c_h/0.06)] px-1.5 py-0.5">
+                  <Text mono size="caption">
+                    {step.value}
+                  </Text>
+                </div>
               ) : null}
               {step.ref ? (
                 <TimelineMeta>

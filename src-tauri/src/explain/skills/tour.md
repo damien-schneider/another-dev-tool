@@ -22,6 +22,10 @@ Goal: in one screen, the reader knows what the project does, its main parts, how
 ## Answer shape
 
 1. One sentence: what the project is for, from its user's point of view.
-2. A `diagram` of the major parts and how data or control flows between them (`group` by layer when there are layers).
-3. A `files` block: 4 to 8 "start here" files, each with its role.
-4. Detailed and up: a `stats` block, the conventions worth knowing, and what is surprising or non-obvious.
+2. From Standard up, a walkthrough (see "Walkthroughs" in your instructions). Before the block, a one-sentence lead (a second only for the main consequence, never a third); after it, at most a two-sentence note on what you didn't read.
+   - The first stop zooms out to the whole repo (focus its top-level folders) and names the major parts.
+   - Then one stop per area, 3 to 5 of them, each focused on its folder, with a node on its entry point and a `files`-style "start here" told in the `say`.
+   - One stop shows how the areas talk: nodes for the entry points and edges labelled by what crosses between them (a command, an event, a table), focused on those nodes.
+   - The last stop zooms back out to the top-level folders and says where to start reading.
+3. Below Standard, a `diagram` of the major parts and a `files` block of 4 to 8 "start here" files instead.
+4. Detailed and up: a stop with a `chart` of measured numbers, the conventions worth knowing, and what is surprising or non-obvious.

@@ -28,6 +28,7 @@ serde_json = "1"
 thiserror = "2"
 rusqlite = { version = "0.40", features = ["bundled"] }
 ignore = "0.4"
+base64 = "0.22"
 blake3 = { version = "1.8", features = ["mmap", "rayon"] }
 notify = "8.2"
 notify-debouncer-full = "0.7"

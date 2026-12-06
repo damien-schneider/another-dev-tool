@@ -4,11 +4,15 @@ import { Skeleton } from "@ctrl-ui/react/ui/skeleton";
 import { Text } from "@ctrl-ui/react/ui/typography";
 import { type ReactNode, useMemo } from "react";
 
-import { type BlockKind, type ParsedBlock, parseBlock } from "./block-specs";
+import { WalkthroughCard } from "../canvas/walkthrough-card";
+import type { BlockKind, ParsedBlock } from "./block-specs";
 import { ChartBlock } from "./chart-block";
+import { CompareBlock } from "./compare-block";
 import { DiagramBlock } from "./diagram/diagram-block";
 import { ExcerptBlock } from "./excerpt-block";
 import { FilesBlock } from "./files-block";
+import { parseBlock } from "./parse-block";
+import { SequenceBlock } from "./sequence-block";
 import { StatsBlock } from "./stats-block";
 import { StepsBlock } from "./steps-block";
 
@@ -19,6 +23,9 @@ const PENDING_LABELS: Record<BlockKind, string> = {
   steps: "Laying out the steps…",
   excerpt: "Pulling up the code…",
   stats: "Counting…",
+  sequence: "Lining up who talks to whom…",
+  compare: "Comparing before and after…",
+  walkthrough: "Planning the walkthrough…",
 };
 
 function BlockFrame({
@@ -51,7 +58,14 @@ function BlockFrame({
   );
 }
 
-function RenderedBlock({ block }: { block: ParsedBlock }) {
+export function RenderedBlock({
+  block,
+  streaming = false,
+}: {
+  block: ParsedBlock;
+  /** True while the answer around the block is still arriving. */
+  streaming?: boolean;
+}) {
   switch (block.kind) {
     case "diagram":
       return (
@@ -89,6 +103,28 @@ function RenderedBlock({ block }: { block: ParsedBlock }) {
           <StatsBlock spec={block.spec} />
         </BlockFrame>
       );
+    case "sequence":
+      return (
+        <BlockFrame title={block.spec.title}>
+          <SequenceBlock spec={block.spec} />
+        </BlockFrame>
+      );
+    case "compare":
+      return (
+        <BlockFrame flush title={block.spec.title}>
+          <CompareBlock spec={block.spec} />
+        </BlockFrame>
+      );
+    case "walkthrough":
+      return (
+        <BlockFrame title={block.spec.headline}>
+          <WalkthroughCard
+            source={block.source}
+            spec={block.spec}
+            streaming={streaming}
+          />
+        </BlockFrame>
+      );
     default:
       return null;
   }
@@ -106,7 +142,7 @@ export function ExplainBlock({
   const block = useMemo(() => parseBlock(kind, source), [kind, source]);
 
   if (block !== null) {
-    return <RenderedBlock block={block} />;
+    return <RenderedBlock block={block} streaming={streaming} />;
   }
   if (streaming) {
     return (

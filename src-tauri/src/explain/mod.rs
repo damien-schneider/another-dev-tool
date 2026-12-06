@@ -1,4 +1,7 @@
+pub mod atlas;
 mod plugin;
+pub mod pull;
+pub mod selection;
 pub mod source;
 
 use std::path::{Path, PathBuf};
@@ -8,6 +11,8 @@ use serde::Deserialize;
 
 use crate::agent::{cli, user_message, Prompt, RunHandle, RunSettings, RunSlot};
 use crate::error::{AppError, AppResult};
+use pull::PullContext;
+use selection::CodeSelection;
 
 const SYSTEM_PROMPT: &str = include_str!("prompts/system.md");
 
@@ -74,6 +79,8 @@ pub struct Request<'a> {
     pub text: &'a str,
     pub level: Level,
     pub settings: RunSettings,
+    pub pull: Option<&'a PullContext>,
+    pub selections: &'a [CodeSelection],
 }
 
 /// One explanation at a time, independent of the file agent.
@@ -114,29 +121,40 @@ impl Explainer {
     pub fn cancel(&self) {
         self.slot.cancel();
     }
+
+    pub fn running(&self) -> bool {
+        self.slot.running()
+    }
 }
 
-/// Tag first: when it trails the question, smaller models echo it after their answer.
+/// Tag first: when it trails the question, smaller models echo it after their answer. Selected
+/// lines come before the question so it reads as being about them.
 fn message(request: &Request<'_>) -> String {
+    let mut blocks = vec![request.level.tag().to_string()];
+    if !request.selections.is_empty() {
+        blocks.push(selection::quote(request.selections));
+    }
+    blocks.push(request.text.trim().to_string());
     user_message(&Prompt {
-        text: format!("{}\n\n{}", request.level.tag(), request.text.trim()),
+        text: blocks.join("\n\n"),
         images: vec![],
         references: vec![],
         selection: None,
     })
 }
 
-fn system_prompt(project: &Path) -> String {
+fn system_prompt(project: &Path, pull: Option<&PullContext>) -> String {
     let git = if project.join(".git").exists() {
         "yes"
     } else {
         "no, so git commands will fail"
     };
     format!(
-        "{SYSTEM_PROMPT}\n# This session\n\n- Project root (your working directory): {}\n- Git repository: {git}\n- Shell commands, with any arguments: {}\n- Pipe filters, exactly as written: {}\n",
+        "{SYSTEM_PROMPT}\n# This session\n\n- Project root (your working directory): {}\n- Git repository: {git}\n- Shell commands, with any arguments: {}\n- Pipe filters, exactly as written: {}\n{}",
         project.display(),
         code_list(&READ_ONLY_SHELL),
         code_list(&PIPE_FILTERS),
+        pull.map(pull::section).unwrap_or_default(),
     )
 }
 
@@ -183,7 +201,7 @@ fn command(binary: &Path, plugin_dir: &Path, request: &Request<'_>) -> Command {
         .arg("--plugin-dir")
         .arg(plugin_dir)
         .arg("--system-prompt")
-        .arg(system_prompt(request.project))
+        .arg(system_prompt(request.project, request.pull))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -212,6 +230,8 @@ mod tests {
                 model: Model::Haiku,
                 effort: Effort::Low,
             },
+            pull: None,
+            selections: &[],
         }
     }
 
@@ -283,9 +303,9 @@ mod tests {
     fn the_system_prompt_names_the_project_and_whether_git_can_be_used() {
         let project = tempfile::tempdir().unwrap();
 
-        let plain = system_prompt(project.path());
+        let plain = system_prompt(project.path(), None);
         std::fs::create_dir(project.path().join(".git")).unwrap();
-        let repository = system_prompt(project.path());
+        let repository = system_prompt(project.path(), None);
 
         assert!(plain.contains(&project.path().display().to_string()));
         assert!(plain.contains("Git repository: no"));
@@ -305,6 +325,32 @@ mod tests {
             line["message"]["content"][0]["text"],
             "[Detail: Brief — 2 of 5]\n\nHow does scanning work?"
         );
+    }
+
+    #[test]
+    fn selected_lines_are_quoted_after_the_detail_tag_and_before_the_question() {
+        let project = tempfile::tempdir().unwrap();
+        let selections = [CodeSelection {
+            path: "src/cart.ts".into(),
+            old_path: None,
+            head: "h1".into(),
+            lines: vec![selection::SelectedLine {
+                kind: selection::LineKind::Add,
+                old: None,
+                new: Some(41),
+                text: "const total = sum(items, discount);".into(),
+            }],
+        }];
+        let asked = Request {
+            selections: &selections,
+            ..request(project.path(), false)
+        };
+
+        let line: serde_json::Value = serde_json::from_str(&message(&asked)).unwrap();
+        let text = line["message"]["content"][0]["text"].as_str().unwrap();
+
+        assert!(text.starts_with("[Detail: Brief — 2 of 5]\n\nThe user selected lines in `src/cart.ts` (new 41)"));
+        assert!(text.ends_with("</selection>\n\nHow does scanning work?"));
     }
 
     #[test]

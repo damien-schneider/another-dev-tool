@@ -41,6 +41,8 @@ export interface UseFileContent extends FileLock {
   error: string | null;
   loading: boolean;
   mode: EditorMode;
+  /** False for a script, JSON or any file that is not Markdown: it only opens as source. */
+  opensVisually: boolean;
   overwrite: () => Promise<void>;
   reload: () => Promise<void>;
   replaceDocument: (text: string) => void;
@@ -65,6 +67,8 @@ function toBuffer(content: FileContent, text = content.content): FileBuffer {
   };
 }
 
+const MARKDOWN_PATH = /\.(md|mdc|markdown)$/i;
+
 function documentOf(buffer: FileBuffer, mode: EditorMode): string {
   return mode === "raw"
     ? buffer.raw
@@ -82,7 +86,7 @@ export function useFileContent(
 ): UseFileContent {
   const [buffer, setBuffer] = useState<FileBuffer | null>(null);
   const [revision, setRevision] = useState(0);
-  const [mode, setCurrentMode] = useState<EditorMode>("rich");
+  const [pickedMode, setCurrentMode] = useState<EditorMode>("rich");
   const [loadingFileId, setLoadingFileId] = useState<number | null>(null);
   const [savingFileId, setSavingFileId] = useState<number | null>(null);
   const [error, setError] = useState<FileError | null>(null);
@@ -147,6 +151,9 @@ export function useFileContent(
     fileId !== null &&
     currentError === null &&
     (currentBuffer === null || loadingFileId === fileId);
+  const opensVisually =
+    currentBuffer === null || MARKDOWN_PATH.test(currentBuffer.content.path);
+  const mode = opensVisually ? pickedMode : "raw";
   const documentText = currentBuffer ? documentOf(currentBuffer, mode) : "";
   const dirty = currentBuffer
     ? documentText !== currentBuffer.content.content
@@ -193,7 +200,7 @@ export function useFileContent(
 
   const setMode = useCallback(
     (next: EditorMode) => {
-      if (!currentBuffer || next === mode) {
+      if (!(currentBuffer && opensVisually) || next === mode) {
         return;
       }
       if (next === "raw") {
@@ -204,7 +211,7 @@ export function useFileContent(
       }
       setCurrentMode(next);
     },
-    [currentBuffer, mode, show]
+    [currentBuffer, mode, opensVisually, show]
   );
 
   const setBody = useCallback(
@@ -352,6 +359,7 @@ export function useFileContent(
   return {
     buffer: currentBuffer,
     mode,
+    opensVisually,
     revision,
     dirty,
     loading,

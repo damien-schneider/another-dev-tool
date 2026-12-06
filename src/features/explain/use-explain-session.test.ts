@@ -39,6 +39,7 @@ const TOUR: ExplainRequest = {
   text: "Give me the tour",
   level: "brief",
   settings: SETTINGS,
+  selections: [],
 };
 
 const texts = (messages: AgentMessage[]) =>
@@ -72,6 +73,7 @@ describe("useExplainSession", () => {
       text: "Give me the tour",
       level: "brief",
       settings: SETTINGS,
+      selections: [],
     });
     expect(view.result.current.conversationId).toBe("started");
     expect(texts(view.result.current.messages)).toEqual(["Give me the tour"]);

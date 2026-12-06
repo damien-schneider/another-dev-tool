@@ -1,4 +1,4 @@
-pub const SCHEMA_VERSION: i64 = 13;
+pub const SCHEMA_VERSION: i64 = 14;
 
 pub const MIGRATION_1: &str = r"
 CREATE TABLE IF NOT EXISTS roots (
@@ -234,4 +234,47 @@ ALTER TABLE agent_conversations ADD COLUMN agent_id TEXT NOT NULL DEFAULT 'claud
 ALTER TABLE agent_conversations ADD COLUMN agent_session_id TEXT;
 UPDATE agent_conversations SET agent_session_id = id WHERE started = 1;
 ALTER TABLE agent_conversations DROP COLUMN started;
+";
+
+/// A pull-request review is the folder its checkout lives in: Explain conversations about it use
+/// `checkout_dir` as their project. `held` keeps a checkout the user edited out of cleanup.
+pub const MIGRATION_14: &str = r"
+CREATE TABLE IF NOT EXISTS reviews (
+    id            INTEGER PRIMARY KEY,
+    host          TEXT    NOT NULL COLLATE NOCASE,
+    owner         TEXT    NOT NULL COLLATE NOCASE,
+    repo          TEXT    NOT NULL COLLATE NOCASE,
+    number        INTEGER NOT NULL,
+    checkout_dir  TEXT    NOT NULL UNIQUE,
+    source_dir    TEXT,
+    head_oid      TEXT,
+    base_oid      TEXT,
+    base_ref      TEXT,
+    merge_base    TEXT,
+    seen_head_oid TEXT,
+    pull          TEXT    NOT NULL DEFAULT '{}',
+    checked_at    INTEGER,
+    held          INTEGER NOT NULL DEFAULT 0,
+    opened_at     INTEGER NOT NULL,
+    created_at    INTEGER NOT NULL,
+    UNIQUE (host, owner, repo, number)
+);
+
+CREATE TABLE IF NOT EXISTS review_viewed (
+    review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+    path      TEXT    NOT NULL,
+    blob      TEXT    NOT NULL,
+    PRIMARY KEY (review_id, path)
+);
+
+CREATE TABLE IF NOT EXISTS review_sources (
+    host  TEXT NOT NULL COLLATE NOCASE,
+    owner TEXT NOT NULL COLLATE NOCASE,
+    repo  TEXT NOT NULL COLLATE NOCASE,
+    dir   TEXT NOT NULL,
+    kind  TEXT NOT NULL CHECK (kind IN ('folder', 'light')),
+    PRIMARY KEY (host, owner, repo)
+);
+
+ALTER TABLE explain_messages ADD COLUMN selections TEXT NOT NULL DEFAULT '[]';
 ";

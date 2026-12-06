@@ -104,8 +104,10 @@ export const READ: AgentPart = {
 };
 
 export const proposed = (fileId: number, after: string): AgentProposal => ({
+  kind: "edit",
   fileId,
   path: `/library/${fileId}.md`,
+  to: null,
   before: "# Before",
   after,
   hash: "h",

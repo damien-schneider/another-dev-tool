@@ -4,7 +4,8 @@ use std::time::UNIX_EPOCH;
 
 use ignore::{WalkBuilder, WalkState};
 
-use super::targets::{classify, is_skipped_dir, is_vendor_plugin_dir, FileKind};
+use super::skill_files::SkillFolders;
+use super::targets::{is_skipped_dir, is_vendor_plugin_dir, FileKind};
 
 /// Scans stay background work: never take more than half a laptop's cores.
 const MAX_THREADS: usize = 4;
@@ -78,7 +79,19 @@ pub fn worker_threads() -> usize {
 }
 
 pub fn walk_root(root: &Path, cancel: &AtomicBool, on_entry: impl Fn(WalkEntry) + Send + Sync) {
-    WalkBuilder::new(root)
+    walk_under(root, root, cancel, on_entry);
+}
+
+/// Walks `start`, a folder inside `root`, giving each file the kind a walk of the
+/// whole root would.
+pub fn walk_under(
+    root: &Path,
+    start: &Path,
+    cancel: &AtomicBool,
+    on_entry: impl Fn(WalkEntry) + Send + Sync,
+) {
+    let skills = SkillFolders::default();
+    WalkBuilder::new(start)
         // not gitignore-driven on purpose: `.claude/` is commonly ignored yet must be indexed
         .standard_filters(false)
         .hidden(false)
@@ -102,7 +115,7 @@ pub fn walk_root(root: &Path, cancel: &AtomicBool, on_entry: impl Fn(WalkEntry) 
                 {
                     return WalkState::Continue;
                 }
-                if let Some(kind) = classify(entry.path()) {
+                if let Some(kind) = skills.kind(root, entry.path()) {
                     if let Some(walk_entry) = describe(entry.path(), kind) {
                         on_entry(walk_entry);
                     }
@@ -182,6 +195,51 @@ mod tests {
                 "packages/api/AGENTS.md".to_string(),
             ])
         );
+    }
+
+    #[test]
+    fn a_skill_brings_the_text_files_of_its_folder() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        write(&root.join("skills/ux/SKILL.md"), "a");
+        write(&root.join("skills/ux/references/ui.md"), "b");
+        write(&root.join("skills/ux/node_modules/pkg/index.js"), "c");
+        write(&root.join("skills/README.md"), "d");
+
+        let kinds: Vec<(String, FileKind)> = collect(root)
+            .iter()
+            .map(|entry| {
+                let path = entry.path.strip_prefix(root).unwrap();
+                (path.to_string_lossy().into_owned(), entry.kind)
+            })
+            .collect();
+
+        assert_eq!(
+            kinds,
+            [
+                ("skills/ux/SKILL.md".to_string(), FileKind::Skill),
+                (
+                    "skills/ux/references/ui.md".to_string(),
+                    FileKind::SkillFile
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn walking_part_of_a_root_answers_like_walking_all_of_it() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        write(&root.join("skills/ux/SKILL.md"), "a");
+        write(&root.join("skills/ux/references/ui.md"), "b");
+        let cancel = AtomicBool::new(false);
+        let found = std::sync::Mutex::new(Vec::new());
+
+        walk_under(root, &root.join("skills/ux/references"), &cancel, |entry| {
+            found.lock().unwrap().push(entry.kind);
+        });
+
+        assert_eq!(found.into_inner().unwrap(), [FileKind::SkillFile]);
     }
 
     #[test]

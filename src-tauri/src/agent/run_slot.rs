@@ -41,6 +41,10 @@ impl RunSlot {
         self.running.store(false, Ordering::SeqCst);
     }
 
+    pub fn running(&self) -> bool {
+        self.running.load(Ordering::SeqCst)
+    }
+
     pub fn spawn(&self, mut command: Command, request: String) -> AppResult<RunHandle> {
         let mut child = command.spawn()?;
         let mut stdin = child

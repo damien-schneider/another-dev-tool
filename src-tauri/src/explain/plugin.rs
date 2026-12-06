@@ -8,13 +8,14 @@ const MANIFEST: &str = r#"{
 }
 "#;
 
-const SKILLS: [(&str, &str); 6] = [
+const SKILLS: [(&str, &str); 7] = [
     ("tour", include_str!("skills/tour.md")),
     ("flow", include_str!("skills/flow.md")),
     ("code", include_str!("skills/code.md")),
     ("history", include_str!("skills/history.md")),
     ("change", include_str!("skills/change.md")),
     ("data-model", include_str!("skills/data-model.md")),
+    ("review", include_str!("skills/review.md")),
 ];
 
 /// Claude Code loads `--plugin-dir` from disk, so the bundled playbooks are written out on every

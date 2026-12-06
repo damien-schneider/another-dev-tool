@@ -9,6 +9,7 @@ pub mod groups_repo;
 pub mod links_repo;
 pub mod patterns_repo;
 pub mod prompts_repo;
+pub mod reviews_repo;
 pub mod roots_repo;
 pub mod schema;
 
@@ -139,6 +140,9 @@ impl Db {
         }
         if version < 13 {
             conn.execute_batch(schema::MIGRATION_13)?;
+        }
+        if version < 14 {
+            conn.execute_batch(schema::MIGRATION_14)?;
         }
 
         conn.execute(
@@ -461,6 +465,44 @@ mod tests {
         assert_eq!(held.agent_id, "claude-acp");
         assert_eq!(held.agent_session_id.as_deref(), Some("held"));
         assert_eq!(fresh.agent_session_id, None);
+    }
+
+    #[test]
+    fn migrating_from_version_thirteen_adds_reviews_and_message_selections() {
+        let conn = Connection::open_in_memory().unwrap();
+        for migration in [
+            schema::MIGRATION_1,
+            schema::MIGRATION_2,
+            schema::MIGRATION_3,
+            schema::MIGRATION_4,
+            schema::MIGRATION_5,
+            schema::MIGRATION_6,
+            schema::MIGRATION_7,
+            schema::MIGRATION_8,
+            schema::MIGRATION_9,
+            schema::MIGRATION_10,
+            schema::MIGRATION_11,
+            schema::MIGRATION_12,
+            schema::MIGRATION_13,
+        ] {
+            conn.execute_batch(migration).unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO meta (key, value) VALUES ('schema_version', '13');
+             INSERT INTO explain_conversations (id, project_dir, title, created_at, updated_at)
+             VALUES ('c', '/p', 'Hi', 1, 1);
+             INSERT INTO explain_messages (conversation_id, role, text, created_at)
+             VALUES ('c', 'you', 'Hi', 1);",
+        )
+        .unwrap();
+
+        let db = Db::from_connection(conn).unwrap();
+
+        let stored = db
+            .with_conn(|conn| explain_repo::messages(conn, "c"))
+            .unwrap();
+        assert!(stored[0].selections.is_empty());
+        assert!(db.with_conn(reviews_repo::recent).unwrap().is_empty());
     }
 
     #[test]

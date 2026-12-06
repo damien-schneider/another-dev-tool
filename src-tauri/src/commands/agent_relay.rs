@@ -134,6 +134,7 @@ pub fn report(
                     run_id,
                     message,
                     sign_in,
+                    proposals,
                 },
             );
         }

@@ -63,6 +63,7 @@ name = "another-dev-tool"
 version = "0.0.20"
 dependencies = [
  "axuielement",
+ "base64 0.22.1",
  "blake3",
  "core-foundation",
  "core-graphics",

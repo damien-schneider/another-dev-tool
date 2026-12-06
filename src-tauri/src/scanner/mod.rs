@@ -3,6 +3,7 @@ pub mod hash;
 pub mod incremental;
 pub mod placement;
 pub mod refs;
+pub mod skill_files;
 pub mod store;
 pub mod targets;
 pub mod walk;

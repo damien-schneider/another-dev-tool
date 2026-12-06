@@ -6,6 +6,7 @@ import {
 } from "@ctrl-ui/react/ui/tooltip";
 import {
   TreeItem,
+  TreeItemContent,
   TreeItemIndicator,
   TreeItemLabel,
   TreeItemTrigger,
@@ -72,9 +73,12 @@ export function StatusMark({
 export function EntryItem({
   entry,
   context,
+  children,
 }: {
   entry: LibraryEntry;
   context?: string;
+  /** Rows listed under the entry; it still opens on click, and expands from its chevron. */
+  children?: ReactNode;
 }) {
   const { file } = entry;
   const home = useHomeDirectory();
@@ -82,7 +86,12 @@ export function EntryItem({
   const title = entryTitle(entry);
   const kind = targetLabel(file.kind);
   const kindLabel =
-    file.kind === "skill" || entry.linked || kind === title ? "" : kind;
+    file.kind === "skill" ||
+    file.kind === "skill-file" ||
+    entry.linked ||
+    kind === title
+      ? ""
+      : kind;
   const reference = entryReference(entry);
   const drag = useReferenceDrag(reference);
   const reach =
@@ -107,6 +116,7 @@ export function EntryItem({
   return (
     <TreeItem
       aria-describedby={describedBy || undefined}
+      expandOnClick={children === undefined}
       label={title}
       value={entry.id}
     >
@@ -149,6 +159,9 @@ export function EntryItem({
           ) : null}
         </RevealScope>
       </TreeItemTrigger>
+      {children === undefined ? null : (
+        <TreeItemContent>{children}</TreeItemContent>
+      )}
     </TreeItem>
   );
 }

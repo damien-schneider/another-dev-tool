@@ -262,7 +262,7 @@ export function EditorHeader({
         </Text>
       </div>
       <SaveControls editor={editor} onReview={onReview} />
-      <ModeToggle editor={editor} />
+      {editor.opensVisually ? <ModeToggle editor={editor} /> : null}
       <IconButton
         active={sidePanel === "history"}
         aria-pressed={sidePanel === "history"}

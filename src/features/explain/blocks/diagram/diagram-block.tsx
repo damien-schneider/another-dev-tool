@@ -41,20 +41,17 @@ import { type ReactNode, useMemo } from "react";
 
 import { useExplainSurface } from "../../explain-surface";
 import { codeRefLabel, formatCodeRef } from "../../source/code-ref";
-import {
-  type DiagramNodeKind,
-  type DiagramSpec,
-  keyedByContent,
-} from "../block-specs";
+import { keyedByContent } from "../block-specs";
 import {
   type DiagramClusterNode,
   type DiagramFlowEdge,
   type DiagramFlowNode,
-  type DiagramItemNode,
+  type DiagramItemData,
   type DiagramLayout,
   inlineHeight,
   readableLayout,
 } from "./diagram-layout";
+import type { DiagramNodeKind, DiagramSpec } from "./diagram-spec";
 
 const KIND_ICONS: Record<DiagramNodeKind, LucideIcon> = {
   entry: LogIn,
@@ -78,7 +75,7 @@ const HIDDEN_HANDLE: FlowHandleProps["style"] = {
   "--cui-flow-handle-border-width": "0px",
 };
 
-function DiagramItem({ data }: NodeProps<DiagramItemNode>) {
+export function DiagramItem({ data }: { data: DiagramItemData }) {
   const { openRef } = useExplainSurface();
   const Icon = KIND_ICONS[data.kind];
   const { codeRef } = data;
@@ -143,7 +140,7 @@ function DiagramCluster({ data }: NodeProps<DiagramClusterNode>) {
   );
 }
 
-function DiagramEdgePath({
+export function DiagramEdgePath({
   id,
   data,
   markerEnd,

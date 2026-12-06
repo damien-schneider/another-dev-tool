@@ -1,4 +1,9 @@
-import { type CodeRef, parseCodeRef } from "../source/code-ref";
+import type { WalkthroughSpec } from "../canvas/walkthrough-spec";
+import type { CodeRef } from "../source/code-ref";
+import { type CompareSpec, parseCompare } from "./compare-spec";
+import { type DiagramSpec, parseDiagram } from "./diagram/diagram-spec";
+import { flag, number, oneOf, records, ref, text } from "./json-fields";
+import { parseSequence, type SequenceSpec } from "./sequence-spec";
 
 export type BlockKind =
   | "diagram"
@@ -6,7 +11,13 @@ export type BlockKind =
   | "files"
   | "steps"
   | "excerpt"
-  | "stats";
+  | "stats"
+  | "sequence"
+  | "compare"
+  | "walkthrough";
+
+/** Kinds written as one JSON object. A walkthrough is JSON Lines instead. */
+export type JsonBlockKind = Exclude<BlockKind, "walkthrough">;
 
 const BLOCK_KINDS: readonly BlockKind[] = [
   "diagram",
@@ -15,35 +26,12 @@ const BLOCK_KINDS: readonly BlockKind[] = [
   "steps",
   "excerpt",
   "stats",
+  "sequence",
+  "compare",
+  "walkthrough",
 ];
 
-const TRAILING_PERCENT = /%$/;
-const FOCUS_RANGE = /^(\d+)(?:\s*[-–]\s*(\d+))?$/;
-
-export type DiagramNodeKind = "entry" | "store" | "external" | "step";
-
-export interface DiagramNodeSpec {
-  id: string;
-  label: string;
-  detail: string | null;
-  ref: CodeRef | null;
-  group: string | null;
-  kind: DiagramNodeKind;
-}
-
-export interface DiagramEdgeSpec {
-  from: string;
-  to: string;
-  label: string | null;
-  dashed: boolean;
-}
-
-export interface DiagramSpec {
-  title: string | null;
-  direction: "down" | "right";
-  nodes: DiagramNodeSpec[];
-  edges: DiagramEdgeSpec[];
-}
+const LINE_RANGE = /^(\d+)(?:\s*[-–]\s*(\d+))?$/;
 
 export type ChartType = "bar" | "line" | "area" | "donut";
 
@@ -85,6 +73,7 @@ export interface FilesSpec {
 export interface StepSpec {
   title: string;
   detail: string | null;
+  value: string | null;
   ref: CodeRef | null;
 }
 
@@ -93,9 +82,20 @@ export interface StepsSpec {
   steps: StepSpec[];
 }
 
+export interface LineRange {
+  start: number;
+  end: number;
+}
+
+export interface ExcerptNoteSpec {
+  lines: LineRange;
+  text: string;
+}
+
 export interface ExcerptSpec {
   ref: CodeRef;
   focus: number[];
+  notes: ExcerptNoteSpec[];
   note: string | null;
 }
 
@@ -110,13 +110,19 @@ export interface StatsSpec {
   items: StatSpec[];
 }
 
-export type ParsedBlock =
+export type ParsedJsonBlock =
   | { kind: "diagram"; spec: DiagramSpec }
   | { kind: "chart"; spec: ChartSpec }
   | { kind: "files"; spec: FilesSpec }
   | { kind: "steps"; spec: StepsSpec }
   | { kind: "excerpt"; spec: ExcerptSpec }
-  | { kind: "stats"; spec: StatsSpec };
+  | { kind: "stats"; spec: StatsSpec }
+  | { kind: "sequence"; spec: SequenceSpec }
+  | { kind: "compare"; spec: CompareSpec };
+
+export type ParsedBlock =
+  | ParsedJsonBlock
+  | { kind: "walkthrough"; spec: WalkthroughSpec; source: string };
 
 export function blockKind(language: string | undefined): BlockKind | null {
   const name = language?.trim().toLowerCase();
@@ -134,104 +140,6 @@ export function keyedByContent<T>(
     seen.set(base, count);
     return { key: count === 1 ? base : `${base}#${count}`, item };
   });
-}
-
-function isRecord(value: unknown): value is object {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function text(input: object, key: string): string | null {
-  const value: unknown = Reflect.get(input, key);
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return String(value);
-  }
-  return typeof value === "string" && value.trim().length > 0
-    ? value.trim()
-    : null;
-}
-
-function flag(input: object, key: string): boolean {
-  return Reflect.get(input, key) === true;
-}
-
-function records(input: object, key: string): object[] {
-  const value: unknown = Reflect.get(input, key);
-  return Array.isArray(value) ? value.filter(isRecord) : [];
-}
-
-function oneOf<T extends string>(
-  value: string | null,
-  options: readonly T[]
-): T | null {
-  return options.find((option) => option === value?.toLowerCase()) ?? null;
-}
-
-function ref(input: object, key: string): CodeRef | null {
-  const value = text(input, key);
-  return value === null ? null : parseCodeRef(value);
-}
-
-function number(value: unknown): number | null {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null;
-  }
-  if (typeof value !== "string") {
-    return null;
-  }
-  const cleaned = value
-    .trim()
-    .replaceAll(",", "")
-    .replace(TRAILING_PERCENT, "");
-  if (cleaned === "") {
-    return null;
-  }
-  const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function parseDiagram(input: object): DiagramSpec | null {
-  const seen = new Set<string>();
-  const nodes: DiagramNodeSpec[] = [];
-  for (const node of records(input, "nodes")) {
-    const id = text(node, "id");
-    if (id === null || seen.has(id)) {
-      continue;
-    }
-    seen.add(id);
-    nodes.push({
-      id,
-      label: text(node, "label") ?? id,
-      detail: text(node, "detail"),
-      ref: ref(node, "ref"),
-      group: text(node, "group"),
-      kind:
-        oneOf(text(node, "kind"), ["entry", "store", "external", "step"]) ??
-        "step",
-    });
-  }
-  if (nodes.length === 0) {
-    return null;
-  }
-  const edges: DiagramEdgeSpec[] = [];
-  for (const edge of records(input, "edges")) {
-    const from = text(edge, "from") ?? text(edge, "source");
-    const to = text(edge, "to") ?? text(edge, "target");
-    if (from === null || to === null || !seen.has(from) || !seen.has(to)) {
-      continue;
-    }
-    edges.push({
-      from,
-      to,
-      label: text(edge, "label"),
-      dashed: flag(edge, "dashed"),
-    });
-  }
-  return {
-    title: text(input, "title"),
-    direction: oneOf(text(input, "direction"), ["down", "right"]) ?? "down",
-    nodes,
-    edges,
-  };
 }
 
 function parseChart(input: object): ChartSpec | null {
@@ -309,6 +217,7 @@ function parseSteps(input: object): StepsSpec | null {
       steps.push({
         title,
         detail: text(entry, "detail"),
+        value: text(entry, "value"),
         ref: ref(entry, "ref"),
       });
     }
@@ -316,17 +225,43 @@ function parseSteps(input: object): StepsSpec | null {
   return steps.length === 0 ? null : { title: text(input, "title"), steps };
 }
 
-function focusLines(value: string | null): number[] {
-  const match = value === null ? null : FOCUS_RANGE.exec(value);
+function lineRange(value: string): LineRange | null {
+  const match = LINE_RANGE.exec(value.trim());
   if (!match) {
-    return [];
+    return null;
   }
   const start = Number(match[1]);
   const end = match[2] === undefined ? start : Number(match[2]);
-  if (start < 1 || end < start || end - start > 500) {
-    return [];
+  return start < 1 || end < start || end - start > 500 ? null : { start, end };
+}
+
+function lineRanges(value: string | null): LineRange[] {
+  return (value ?? "")
+    .split(",")
+    .map(lineRange)
+    .filter((range) => range !== null);
+}
+
+function linesIn(ranges: readonly LineRange[]): number[] {
+  const lines = new Set<number>();
+  for (const { start, end } of ranges) {
+    for (let line = start; line <= end; line++) {
+      lines.add(line);
+    }
   }
-  return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+  return [...lines].sort((a, b) => a - b);
+}
+
+function excerptNotes(input: object): ExcerptNoteSpec[] {
+  const notes: ExcerptNoteSpec[] = [];
+  for (const entry of records(input, "notes")) {
+    const lines = lineRange(text(entry, "lines") ?? "");
+    const remark = text(entry, "text");
+    if (lines !== null && remark !== null) {
+      notes.push({ lines, text: remark });
+    }
+  }
+  return notes;
 }
 
 function parseExcerpt(input: object): ExcerptSpec | null {
@@ -334,9 +269,14 @@ function parseExcerpt(input: object): ExcerptSpec | null {
   if (excerptRef === null) {
     return null;
   }
+  const notes = excerptNotes(input);
   return {
     ref: excerptRef,
-    focus: focusLines(text(input, "focus")),
+    focus: linesIn([
+      ...lineRanges(text(input, "focus")),
+      ...notes.map(({ lines }) => lines),
+    ]),
+    notes,
     note: text(input, "note"),
   };
 }
@@ -357,27 +297,15 @@ function parseStats(input: object): StatsSpec | null {
   return items.length === 0 ? null : { title: text(input, "title"), items };
 }
 
-function json(source: string): object | null {
-  try {
-    const value: unknown = JSON.parse(source);
-    return isRecord(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-function block<K extends BlockKind, S>(kind: K, spec: S | null) {
+function block<K extends JsonBlockKind, S>(kind: K, spec: S | null) {
   return spec === null ? null : { kind, spec };
 }
 
-export function parseBlock(
-  kind: BlockKind,
-  source: string
-): ParsedBlock | null {
-  const input = json(source);
-  if (input === null) {
-    return null;
-  }
+/** Reads an already parsed JSON object as a block of `kind`. */
+export function parseShow(
+  kind: JsonBlockKind,
+  input: object
+): ParsedJsonBlock | null {
   switch (kind) {
     case "diagram":
       return block(kind, parseDiagram(input));
@@ -391,6 +319,10 @@ export function parseBlock(
       return block(kind, parseExcerpt(input));
     case "stats":
       return block(kind, parseStats(input));
+    case "sequence":
+      return block(kind, parseSequence(input));
+    case "compare":
+      return block(kind, parseCompare(input));
     default:
       return null;
   }

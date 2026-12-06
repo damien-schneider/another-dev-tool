@@ -23,7 +23,14 @@ import {
 import type { LibraryScope } from "@/features/library/library-model";
 import { pathName } from "@/features/library/library-paths";
 import { useHomeDirectory } from "@/lib/home-dir";
-import { explainRecentProjects } from "@/lib/ipc";
+import { explainRecentProjects, reviewInbox } from "@/lib/ipc";
+import type { PrKey, ReviewInbox } from "@/lib/review-ipc-types";
+
+import { parsePrLink, prLabel } from "../review/pr-link";
+import {
+  ReviewPickerGroups,
+  rowValue,
+} from "../review/view/review-picker-groups";
 
 const CHOOSE_FOLDER_VALUE = "__choose__";
 const WHITESPACE_PATTERN = /\s+/;
@@ -39,20 +46,27 @@ export async function chooseFolder() {
 export function ExplainProjectPicker({
   favoritePaths,
   onChange,
+  onOpenReview,
   onToggleFavorite,
   project,
   projects,
+  review,
 }: {
   favoritePaths: ReadonlySet<string>;
   onChange: (path: string) => void;
+  onOpenReview: (key: PrKey) => void;
   onToggleFavorite: (path: string) => Promise<void>;
   project: string | null;
   projects: readonly LibraryScope[];
+  /** The pull request under review, which replaces the project while open. */
+  review: PrKey | null;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState("");
   const [recent, setRecent] = useState<string[]>([]);
+  const [inbox, setInbox] = useState<ReviewInbox | null>(null);
+  const link = parsePrLink(query);
   const home = useHomeDirectory();
 
   const words = query
@@ -87,11 +101,19 @@ export function ExplainProjectPicker({
     setOpen(nextOpen);
     if (nextOpen) {
       setQuery("");
-      setHighlighted(project ?? "");
+      setHighlighted(review ? rowValue(review) : (project ?? ""));
       explainRecentProjects()
         .then((found) => setRecent(found.map((entry) => entry.path)))
         .catch(() => setRecent([]));
+      reviewInbox()
+        .then(setInbox)
+        .catch(() => setInbox(null));
     }
+  };
+
+  const openReview = (key: PrKey) => {
+    onOpenReview(key);
+    setOpen(false);
   };
 
   const choose = (path: string) => {
@@ -107,17 +129,19 @@ export function ExplainProjectPicker({
     }
   };
 
-  const label = project === null ? "Choose a project" : pathName(project);
+  const projectLabel =
+    project === null ? "Choose a project" : pathName(project);
+  const label = review === null ? projectLabel : prLabel(review);
 
   return (
     <Popover onOpenChange={handleOpenChange} open={open}>
       <PopoverTrigger
         render={
           <Button
-            aria-label={`Project: ${label}`}
+            aria-label={`${review ? "Pull request" : "Project"}: ${label}`}
             className="min-w-0 shrink"
             size="sm"
-            title={project ?? undefined}
+            title={review ? undefined : (project ?? undefined)}
             variant="ghost"
           />
         }
@@ -133,14 +157,14 @@ export function ExplainProjectPicker({
       >
         <Command
           chrome="embedded"
-          label="Projects to explain"
+          label="Projects and pull requests to explain"
           onValueChange={setHighlighted}
           shouldFilter={false}
           value={highlighted}
         >
           <CommandInput
             onValueChange={setQuery}
-            placeholder="Search projects"
+            placeholder="Search, or paste a pull request link"
             value={query}
           />
           <CommandList>
@@ -159,15 +183,22 @@ export function ExplainProjectPicker({
                     key={path}
                     onSelect={choose}
                     onToggleFavorite={onToggleFavorite}
-                    selected={path === project}
+                    selected={review === null && path === project}
                     selectedLabel="Current"
                   />
                 ))}
               </CommandGroup>
             ))}
-            {words.length > 0 && groups.length === 0 ? (
+            {words.length > 0 && groups.length === 0 && link === null ? (
               <PickerNote>No project matches</PickerNote>
             ) : null}
+            <ReviewPickerGroups
+              current={review}
+              inbox={inbox}
+              link={link}
+              onOpen={openReview}
+              words={words}
+            />
             <CommandGroup>
               <PickerRow
                 icon={

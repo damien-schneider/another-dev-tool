@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::{json, Value};
 
@@ -36,10 +36,10 @@ impl Setup {
     }
 }
 
-pub fn setup(agent: &str, editable: bool, references: &[PathBuf]) -> Setup {
+pub fn setup(agent: &str, editable: bool, readable: &[PathBuf]) -> Setup {
     match agent {
         CLAUDE => Setup {
-            meta: Some(claude_options(editable, references)),
+            meta: Some(claude_options(editable, readable)),
             mode: Some("acceptEdits"),
         },
         CODEX => Setup {
@@ -54,7 +54,7 @@ pub fn setup(agent: &str, editable: bool, references: &[PathBuf]) -> Setup {
     }
 }
 
-fn claude_options(editable: bool, references: &[PathBuf]) -> Value {
+fn claude_options(editable: bool, readable: &[PathBuf]) -> Value {
     let disallowed: Vec<&str> = if editable {
         DISALLOWED_TOOLS.to_vec()
     } else {
@@ -65,16 +65,16 @@ fn claude_options(editable: bool, references: &[PathBuf]) -> Value {
         "settingSources": [],
         "strictMcpConfig": true,
     });
-    if !references.is_empty() {
-        options["extraArgs"] = json!({ "settings": read_only_settings(references) });
+    if !readable.is_empty() {
+        options["extraArgs"] = json!({ "settings": read_only_settings(readable) });
     }
     json!({ "claudeCode": { "options": options } })
 }
 
 /// Allow rules instead of an added directory: a working directory would let
 /// `acceptEdits` write the originals.
-fn read_only_settings(references: &[PathBuf]) -> String {
-    let allow: Vec<String> = references.iter().map(|path| read_rule(path)).collect();
+fn read_only_settings(readable: &[PathBuf]) -> String {
+    let allow: Vec<String> = readable.iter().map(|path| read_rule(path)).collect();
     json!({ "permissions": { "allow": allow } }).to_string()
 }
 
@@ -96,8 +96,9 @@ pub fn real_paths(references: Vec<PathBuf>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// What a turn may touch when the agent asks: the staged copies to change,
-/// the scratch folder and the references to read.
+/// What a turn may touch when the agent asks: the staged copies and the
+/// mirror folder to change, the scratch folder, the references and the
+/// library folders to read.
 #[derive(Debug)]
 pub struct Scope {
     editable: Vec<PathBuf>,
@@ -105,25 +106,34 @@ pub struct Scope {
 }
 
 impl Scope {
-    pub fn new(dir: &Path, editable: &[PathBuf], references: &[PathBuf]) -> Self {
+    pub fn new(dir: &Path, editable: &[PathBuf], readable: &[PathBuf]) -> Self {
         Self {
             editable: editable.iter().map(|path| real(path)).collect(),
             readable: std::iter::once(dir)
-                .chain(references.iter().map(PathBuf::as_path))
+                .chain(readable.iter().map(PathBuf::as_path))
                 .map(real)
                 .collect(),
         }
     }
 
-    fn allows(&self, call: &ToolCall) -> bool {
+    pub fn allows(&self, call: &ToolCall) -> bool {
         let touched = touched(call);
-        if touched.is_empty() || !touched.iter().all(|path| path.is_absolute()) {
+        let plain = |path: &&Path| {
+            path.is_absolute()
+                && !path
+                    .components()
+                    .any(|component| component == Component::ParentDir)
+        };
+        if touched.is_empty() || !touched.iter().all(plain) {
             return false;
         }
         match call.kind.as_deref() {
-            Some("edit" | "delete" | "move") => touched
-                .iter()
-                .all(|path| self.editable.contains(&real(path))),
+            Some("edit" | "delete" | "move") => touched.iter().all(|path| {
+                let path = real(path);
+                self.editable
+                    .iter()
+                    .any(|allowed| path.starts_with(allowed))
+            }),
             Some("read" | "search") => touched.iter().all(|path| {
                 let path = real(path);
                 self.readable.iter().any(|root| path.starts_with(root))
@@ -131,21 +141,21 @@ impl Scope {
             _ => false,
         }
     }
+}
 
-    pub fn answer(&self, request: &PermissionRequest) -> Value {
-        let kinds = if self.allows(&request.tool_call) {
-            ["allow_once", "allow_always"]
-        } else {
-            ["reject_once", "reject_always"]
-        };
-        kinds
-            .iter()
-            .find_map(|kind| pick(&request.options, kind))
-            .map_or_else(
-                || json!({ "outcome": { "outcome": "cancelled" } }),
-                |option| json!({ "outcome": { "outcome": "selected", "optionId": option.option_id } }),
-            )
-    }
+pub fn answer(request: &PermissionRequest, allowed: bool) -> Value {
+    let kinds = if allowed {
+        ["allow_once", "allow_always"]
+    } else {
+        ["reject_once", "reject_always"]
+    };
+    kinds
+        .iter()
+        .find_map(|kind| pick(&request.options, kind))
+        .map_or_else(
+            || json!({ "outcome": { "outcome": "cancelled" } }),
+            |option| json!({ "outcome": { "outcome": "selected", "optionId": option.option_id } }),
+        )
 }
 
 fn pick<'a>(options: &'a [PermissionOption], kind: &str) -> Option<&'a PermissionOption> {
@@ -169,13 +179,12 @@ fn touched(call: &ToolCall) -> Vec<&Path> {
     located.chain(diffed).collect()
 }
 
-/// A file about to be created has no real path yet; its folder does.
-fn real(path: &Path) -> PathBuf {
-    path.canonicalize()
-        .ok()
-        .or_else(|| {
-            let parent = path.parent()?.canonicalize().ok()?;
-            Some(parent.join(path.file_name()?))
+/// A file about to be created has no real path yet; its nearest existing folder does.
+pub fn real(path: &Path) -> PathBuf {
+    path.ancestors()
+        .find_map(|ancestor| {
+            let resolved = ancestor.canonicalize().ok()?;
+            Some(resolved.join(path.strip_prefix(ancestor).ok()?))
         })
         .unwrap_or_else(|| path.to_path_buf())
 }
@@ -229,7 +238,7 @@ mod tests {
     }
 
     fn chosen(scope: &Scope, request: &PermissionRequest) -> String {
-        scope.answer(request)["outcome"]["optionId"]
+        answer(request, scope.allows(&request.tool_call))["outcome"]["optionId"]
             .as_str()
             .unwrap_or("cancelled")
             .to_string()
@@ -264,6 +273,19 @@ mod tests {
             "once"
         );
         assert_eq!(chosen(&scope, &request("edit", &[&other.join("x.md")])), "no");
+    }
+
+    #[test]
+    fn anything_inside_the_mirror_may_change_even_before_it_exists_but_nothing_it_climbs_to() {
+        let at = fixture();
+        let mirror = at.scratch.join("library");
+        let scope = Scope::new(&at.scratch, std::slice::from_ref(&mirror), &[]);
+        let deep = mirror.join("Users/me/skills/a/references/smells.md");
+        let climbing = mirror.join("x/../../../original.md");
+
+        assert_eq!(chosen(&scope, &request("edit", &[&deep])), "once");
+        assert_eq!(chosen(&scope, &request("edit", &[&climbing])), "no");
+        assert_eq!(chosen(&scope, &request("edit", &[&at.document])), "no");
     }
 
     #[test]
@@ -343,7 +365,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            scope.answer(&request),
+            answer(&request, scope.allows(&request.tool_call)),
             json!({ "outcome": { "outcome": "cancelled" } })
         );
     }

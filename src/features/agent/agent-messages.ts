@@ -6,8 +6,21 @@ import type {
 
 import type { AgentImage } from "./agent-images";
 
+/** What a question pointed at, such as selected lines, shown under it. */
+export interface QuestionReference {
+  key: string;
+  label: string;
+  title: string;
+}
+
 export type AgentMessage =
-  | { key: string; role: "you"; text: string; images: AgentImage[] }
+  | {
+      key: string;
+      role: "you";
+      text: string;
+      images: AgentImage[];
+      references?: QuestionReference[];
+    }
   | {
       key: string;
       role: "agent";

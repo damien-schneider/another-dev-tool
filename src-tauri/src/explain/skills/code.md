@@ -24,6 +24,6 @@ Goal: the reader understands what the unit is for from its callers' point of vie
 ## Answer shape
 
 1. The purpose sentence.
-2. An `excerpt` of the core lines with `focus` on the heart of it.
+2. An `excerpt` of the core lines, with `notes` on the 1 to 3 places that do the work.
 3. Standard and up: who calls it (cite 1 to 3 call sites), the contract, the gotchas.
-4. Detailed and up: a `steps` block for multi-stage logic, and the history when it explains a design choice.
+4. Detailed and up: a `steps` block for multi-stage logic, with the `value` one real input takes at each stage, and the history when it explains a design choice.

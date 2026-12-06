@@ -6,19 +6,18 @@ import {
 } from "@ctrl-ui/react/activity";
 import { Button } from "@ctrl-ui/react/ui/button";
 import { Text } from "@ctrl-ui/react/ui/typography";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { AgentProposal as AgentProposalData } from "@/lib/agent-ipc-types";
-import { toIpcError, writeFile } from "@/lib/ipc";
+import { saveSuggestion, toIpcError } from "@/lib/ipc";
 import { DiffView } from "@/shared/components/diff-view";
 
 export const suggestionName = (path: string) =>
   path.split("/").slice(-2).join("/");
 
 export interface AgentProposalProps {
-  name: string;
-  before: string;
-  after: string;
+  label: string;
+  children: ReactNode;
   note: string;
   applyLabel: string;
   onApply: () => void;
@@ -28,9 +27,8 @@ export interface AgentProposalProps {
 }
 
 export function AgentProposal({
-  name,
-  before,
-  after,
+  label,
+  children,
   note,
   applyLabel,
   onApply,
@@ -39,11 +37,8 @@ export function AgentProposal({
   pending = false,
 }: AgentProposalProps) {
   return (
-    <section
-      aria-label={`Suggested edit to ${name}`}
-      className="flex flex-col gap-2"
-    >
-      <DiffView after={after} before={before} maxHeight="16rem" name={name} />
+    <section aria-label={label} className="flex flex-col gap-2">
+      {children}
       {error === null ? null : (
         <Text as="p" role="alert" size="caption" tone="danger">
           {error}
@@ -73,24 +68,91 @@ export function AgentProposal({
 }
 
 const CHANGED_ON_DISK =
-  "This file changed since the suggestion was made, so it was left as it is. Dismiss it, or ask again.";
+  "This changed since the suggestion was made, so it was left as it is. Dismiss it, or ask again.";
 
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+
+interface Shown {
+  label: string;
+  body: ReactNode;
+  note: string;
+  applyLabel: string;
+}
+
+function shownAs(proposal: AgentProposalData): Shown {
+  const name = suggestionName(proposal.path);
+  const diff = (before: string, after: string) => (
+    <DiffView after={after} before={before} maxHeight="16rem" name={name} />
+  );
+  switch (proposal.kind) {
+    case "edit":
+      return {
+        label: `Suggested edit to ${name}`,
+        body: diff(proposal.before, proposal.after),
+        note: "Saving writes the file now.",
+        applyLabel: "Save to file",
+      };
+    case "create":
+      return {
+        label: `Suggested new file ${name}`,
+        body: diff("", proposal.after),
+        note: "Saving creates the file now.",
+        applyLabel: "Create file",
+      };
+    case "move": {
+      const to = proposal.to ?? "";
+      const rename = folderOf(to) === folderOf(proposal.path);
+      const landing = rename ? to.slice(folderOf(to).length + 1) : to;
+      return {
+        label: `Suggested ${rename ? "rename" : "move"} of ${name}`,
+        body: (
+          <Text as="p" size="caption">
+            {proposal.path} → {landing}
+          </Text>
+        ),
+        note: rename ? "Saving renames it now." : "Saving moves it now.",
+        applyLabel: rename ? "Rename" : "Move",
+      };
+    }
+    case "delete":
+      return {
+        label: `Suggested delete of ${name}`,
+        body:
+          proposal.hash === null ? (
+            <Text as="p" size="caption">
+              {proposal.path}: the whole folder and everything in it.
+            </Text>
+          ) : (
+            diff(proposal.before, "")
+          ),
+        note: "You can put it back from the Trash.",
+        applyLabel: "Move to Trash",
+      };
+    default:
+      return proposal.kind satisfies never;
+  }
+}
+
+/** Any suggestion besides an edit of the open file: saving acts on the disk now. */
 export function FileSuggestion({
   proposal,
-  onDone,
+  onSaved,
+  onDismiss,
 }: {
   proposal: AgentProposalData;
-  onDone: () => void;
+  onSaved: () => void;
+  onDismiss: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const shown = shownAs(proposal);
 
   const save = async () => {
     setPending(true);
     setError(null);
     try {
-      await writeFile(proposal.fileId, proposal.after, proposal.hash);
-      onDone();
+      await saveSuggestion(proposal);
+      onSaved();
     } catch (cause) {
       const failed = toIpcError(cause);
       setError(failed.code === "conflict" ? CHANGED_ON_DISK : failed.message);
@@ -100,16 +162,16 @@ export function FileSuggestion({
 
   return (
     <AgentProposal
-      after={proposal.after}
-      applyLabel="Save to file"
-      before={proposal.before}
+      applyLabel={shown.applyLabel}
       error={error}
-      name={suggestionName(proposal.path)}
-      note="Saving writes the file now."
+      label={shown.label}
+      note={shown.note}
       onApply={save}
-      onDismiss={onDone}
+      onDismiss={onDismiss}
       pending={pending}
-    />
+    >
+      {shown.body}
+    </AgentProposal>
   );
 }
 
